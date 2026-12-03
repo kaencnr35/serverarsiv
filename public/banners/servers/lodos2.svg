@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 468 190" width="468" height="190" fill="none">
+  <defs>
+    <linearGradient id="bg-lodos2" x1="0" y1="0" x2="468" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1c1b28"/>
+      <stop offset="100%" stop-color="#121318"/>
+    </linearGradient>
+    <linearGradient id="acc-lodos2" x1="40" y1="20" x2="420" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#f4c861"/>
+    </linearGradient>
+    <linearGradient id="sweep-lodos2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#f43f5e" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .sa-sweep { animation: saSweep 4.8s ease-in-out infinite; }
+    .sa-pulse { animation: saPulse 3.2s ease-in-out infinite; transform-origin: 392px 95px; }
+    @keyframes saSweep {
+      0%, 100% { transform: translateX(-180px); opacity: 0.2; }
+      50% { transform: translateX(468px); opacity: 0.85; }
+    }
+    @keyframes saPulse {
+      0%, 100% { opacity: 0.72; transform: scale(0.97); }
+      50% { opacity: 1; transform: scale(1.03); }
+    }
+  </style>
+  <rect width="468" height="190" rx="14" fill="url(#bg-lodos2)"/>
+  <rect x="2" y="2" width="464" height="186" rx="12" stroke="url(#acc-lodos2)" stroke-opacity="0.45" stroke-width="1.5"/>
+  <path d="M0 40 H468 M0 95 H468 M0 150 H468 M95 0 V190 M234 0 V190 M373 0 V190" stroke="#f43f5e" stroke-opacity="0.06" stroke-width="1"/>
+  <rect class="sa-sweep" x="-120" y="0" width="120" height="190" fill="url(#sweep-lodos2)"/>
+  <rect x="0" y="0" width="468" height="4" fill="url(#acc-lodos2)"/>
+  <g class="sa-pulse">
+    <circle cx="392" cy="95" r="56" fill="#f43f5e" fill-opacity="0.08" stroke="url(#acc-lodos2)" stroke-opacity="0.35" stroke-width="1.4"/>
+    <g transform="translate(344, 47)">
+      
+    <circle cx="48" cy="48" r="18" stroke="url(#acc-lodos2)" stroke-width="3.5" stroke-dasharray="16 8"/>
+    <circle cx="48" cy="48" r="9" stroke="url(#acc-lodos2)" stroke-width="3.2"/>
+    <circle cx="48" cy="48" r="3.5" fill="url(#acc-lodos2)"/>
+    </g>
+  </g>
+  <rect x="24" y="24" width="128" height="24" rx="12" fill="#f43f5e" fill-opacity="0.18" stroke="#f43f5e" stroke-opacity="0.45"/>
+  <text x="36" y="40" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" font-weight="800" fill="#f43f5e" letter-spacing="1">YENİ AÇILIŞ</text>
+  <text x="24" y="96" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="34" font-weight="900" fill="#FFFFFF" letter-spacing="-0.5">LODOS2</text>
+  <text x="24" y="124" font-family="ui-monospace, Consolas, monospace" font-size="13" font-weight="700" fill="#f43f5e">Lv. 1-120 • WS'LİK</text>
+  <rect x="24" y="140" width="196" height="28" rx="8" fill="url(#acc-lodos2)"/>
+  <text x="36" y="158" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="900" fill="#121318">ANINDA ARENA</text>
+</svg>

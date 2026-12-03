@@ -1,0 +1,116 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-page: #f6f4ef;
+  --bg-surface: #ece8df;
+  --bg-card: #ffffff;
+  --text-primary: #23252b;
+  --text-heading: #16181d;
+  --text-muted: #5c5e68;
+  --border-subtle: #dfd9cc;
+  --shadow-card: 0 8px 24px rgba(20, 18, 14, 0.06);
+}
+
+.dark {
+  --bg-page: #121316;
+  --bg-surface: #191b20;
+  --bg-card: #1f2127;
+  --text-primary: #e8e6e0;
+  --text-heading: #faf8f5;
+  --text-muted: #9c9ea8;
+  --border-subtle: #2f323b;
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* SA Dragon Logo palette: Forged Gold -> Molten Ember utilities */
+.sa-heading-gradient {
+  background: linear-gradient(90deg, #9a6712 0%, #cc8d1f 50%, #dc381c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .sa-heading-gradient {
+  background: linear-gradient(90deg, #f4c861 0%, #e6a93c 52%, #ff6b2b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.sa-forge-gradient {
+  background: linear-gradient(90deg, #9e7324 0%, #f4c861 38%, #ff6b2b 75%, #dc2626 100%);
+}
+
+/* Subtle tactical grid texture */
+.bg-forum-grid {
+  background-image:
+    linear-gradient(to right, rgba(27, 28, 32, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(27, 28, 32, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.dark .bg-forum-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Theme-aware scrollbar */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-page);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cdc5b5;
+  border-radius: 9999px;
+  border: 2px solid var(--bg-page);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #333640;
+  border: 2px solid var(--bg-page);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #d4a13a;
+}
+
+/* Zero-lag offscreen card isolation & global GIF/animation pause mode */
+.sa-perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+  contain: layout style paint;
+}
+
+.sa-pause-animations *,
+.sa-pause-animations *::before,
+.sa-pause-animations *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0.01ms !important;
+}

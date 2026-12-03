@@ -1,0 +1,199 @@
+export type LevelRange = '1-99' | '1-105' | '55-120' | '65-250' | '1-120';
+
+export type ServerType = 'Emek' | 'Farm' | "WS'lik";
+
+export type AccentHue = 'amber' | 'orange' | 'crimson' | 'emerald';
+
+export type Kingdom = 'Shinsoo' | 'Chunjo' | 'Jinno';
+
+export type CharacterClass = 'Savaşçı' | 'Ninja' | 'Sura' | 'Şaman' | 'Lycan';
+
+export type UserRole = 'Üye' | 'Lonca Lideri' | 'Sunucu Sahibi' | 'Yönetici';
+
+export type RecruitStatus = 'Alımlar Açık' | 'Seçkin Alım' | 'Alımlar Kapalı';
+
+export interface ServerSystems {
+  lycan: boolean;
+  simya: boolean;
+  kusak: boolean;
+  offlineShop: boolean;
+  otoAv: boolean;
+  kemer: boolean;
+}
+
+export interface DesignAssetMeta {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  category: 'logo' | 'banner' | 'design-pack';
+}
+
+export interface GuildApplication {
+  guildId: string;
+  applicantId: string;
+  applicantUsername: string;
+  applicantClass: CharacterClass;
+  applicantKingdom: Kingdom;
+  discordTag: string;
+  note: string;
+  appliedAt: string;
+}
+
+export interface ServerReview {
+  id: string;
+  serverSlug: string;
+  authorName: string;
+  authorRole: UserRole;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface ServerItem {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  logoUrl?: string;
+  bannerUrl?: string;
+  bannerIsVideo?: boolean;
+  promoVideoUrl?: string;
+  promoVideoTitle?: string;
+  designAssets?: DesignAssetMeta[];
+  levelRange: LevelRange;
+  type: ServerType;
+  openingDate: string;
+  isVip: boolean;
+  vipTier?: 'EFSANE' | 'ALTIN';
+  prizePool?: string;
+  expectedOnline: string;
+  features: string[];
+  systems: ServerSystems;
+  description: string;
+  discordUrl: string;
+  websiteUrl: string;
+  accentHue: AccentHue;
+  likes: number;
+  clicks: number;
+  views: number;
+  ratingAvg: number;
+  initialReviews?: ServerReview[];
+}
+
+export interface AddServerInput {
+  name: string;
+  tagline: string;
+  description?: string;
+  logoUrl?: string;
+  bannerUrl?: string;
+  bannerIsVideo?: boolean;
+  promoVideoUrl?: string;
+  promoVideoTitle?: string;
+  designAssets?: DesignAssetMeta[];
+  levelRange: LevelRange;
+  type: ServerType;
+  openingDate: string;
+  isVip: boolean;
+  vipTier?: 'EFSANE' | 'ALTIN';
+  prizePool?: string;
+  expectedOnline?: string;
+  features?: string[];
+  systems?: ServerSystems;
+  discordUrl?: string;
+  websiteUrl?: string;
+}
+
+export type GuideCategory =
+  | 'Başlangıç & Kasılma'
+  | 'Farm, Balıkçılık & Ekonomi'
+  | 'Sınıf & Efsun Rehberleri'
+  | 'Sistemler & Geliştirme'
+  | 'Zindan & Boss Rehberleri'
+  | 'Ekipman & İtem Rehberi'
+  | 'Meslek & Yan Beceriler'
+  | 'Teknik Yardım & Hata Çözümleri'
+  | 'Sunucu Kurulum & Geliştirme';
+
+export type GuideDifficulty = 'Başlangıç' | 'Orta' | 'İleri' | 'Geliştirici';
+
+export interface GuideTable {
+  headers: string[];
+  rows: string[][];
+}
+
+export interface GuideSection {
+  heading: string;
+  paragraphs: string[];
+  bullets?: string[];
+  table?: GuideTable;
+  tip?: string;
+}
+
+export interface GuideItem {
+  id: string;
+  slug: string;
+  title: string;
+  category: GuideCategory;
+  difficulty: GuideDifficulty;
+  readTime: string;
+  updatedLabel: string;
+  summary: string;
+  tags: string[];
+  highlights: string[];
+  sections: GuideSection[];
+}
+
+export interface GuildItem {
+  id: string;
+  slug: string;
+  name: string;
+  logoUrl?: string;
+  promoVideoUrl?: string;
+  promoVideoTitle?: string;
+  designAssets?: DesignAssetMeta[];
+  kingdom: Kingdom;
+  leader: string;
+  targetServer: string;
+  serverStyle: LevelRange | "WS'lik";
+  memberCount?: number;
+  recruitStatus: RecruitStatus;
+  foundedYear: string;
+  description: string;
+  requirements: string[];
+  achievements: string[];
+  discordUrl: string;
+  isFeatured?: boolean;
+}
+
+export interface AddGuildInput {
+  name: string;
+  logoUrl?: string;
+  promoVideoUrl?: string;
+  promoVideoTitle?: string;
+  designAssets?: DesignAssetMeta[];
+  kingdom: Kingdom;
+  leader: string;
+  targetServer: string;
+  serverStyle: LevelRange | "WS'lik";
+  recruitStatus: RecruitStatus;
+  description: string;
+  requirements: string[];
+  discordUrl?: string;
+}
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  email: string;
+  kingdom: Kingdom;
+  favoriteClass: CharacterClass;
+  role: UserRole;
+  bio: string;
+  discordTag: string;
+  joinedDate: string;
+  savedServerSlugs: string[];
+  savedGuideSlugs: string[];
+  appliedGuildIds: string[];
+  guildApplications: GuildApplication[];
+}
