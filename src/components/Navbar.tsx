@@ -10,6 +10,7 @@ import {
   ChevronDown,
   LogIn,
   LogOut,
+  Megaphone,
   Menu,
   Palette,
   Plus,
@@ -26,6 +27,8 @@ import { useGuilds } from '@/context/GuildContext';
 import { useServers } from '@/context/ServerContext';
 import { GUIDES_DATA } from '@/data/guides';
 import { isWithinNextSevenDays } from '@/data/servers';
+import { useNowMs } from '@/lib/useIsHydrated';
+import { NotificationsBell } from './NotificationsBell';
 import { DiscordIcon } from './SocialIcons';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -33,14 +36,19 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const pathname = usePathname();
+  const nowMs = useNowMs();
 
   const { servers, openAddModal, showToast } = useServers();
   const { guilds, openAddGuildModal } = useGuilds();
   const { user, isAdmin, openLoginModal, openRegisterModal, logout } = useAuth();
 
-  const thisWeekCount = servers.filter((s) => isWithinNextSevenDays(s.openingDate)).length;
+  const approvedServers = servers.filter((s) => (s.status ?? 'approved') === 'approved');
+  const approvedGuilds = guilds.filter((g) => (g.status ?? 'approved') === 'approved');
+  const thisWeekCount = approvedServers.filter((s) =>
+    isWithinNextSevenDays(s.openingDate, nowMs)
+  ).length;
   const guidesCount = GUIDES_DATA.length;
-  const guildsCount = guilds.length;
+  const guildsCount = approvedGuilds.length;
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#dfd9cc] bg-white/92 shadow-[0_4px_20px_rgba(20,18,14,0.06)] backdrop-blur-xl transition-colors dark:border-[#2c2f38] dark:bg-[#17191e]/94 dark:shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
@@ -146,7 +154,8 @@ export function Navbar() {
             <DiscordIcon className="h-4 w-4" />
           </a>
 
-          {/* Single Site-Wide Theme Toggle */}
+          {/* Notifications & Theme Toggle */}
+          <NotificationsBell />
           <ThemeToggle size="compact" />
 
           <button
@@ -261,6 +270,7 @@ export function Navbar() {
               Admin
             </Link>
           )}
+          <NotificationsBell />
           <ThemeToggle size="compact" />
           <button
             type="button"
@@ -291,6 +301,7 @@ export function Navbar() {
 
         {/* Mobile Actions (< md) */}
         <div className="flex shrink-0 items-center gap-1 md:hidden">
+          <NotificationsBell />
           <ThemeToggle size="compact" />
           {user ? (
             <Link
@@ -379,6 +390,20 @@ export function Navbar() {
               </span>
               <span className="rounded-full bg-[#e5481d]/15 px-2 py-0.5 font-mono text-xs font-bold text-[#c23117] dark:text-[#ff8a5c]">
                 16×12
+              </span>
+            </Link>
+
+            <Link
+              href="/reklam"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center justify-between rounded-xl border border-[#dfd9cc] bg-[#f6f4ef] px-3.5 py-2.5 text-sm font-semibold text-[#16181d] dark:border-[#2f323b] dark:bg-[#1f2127] dark:text-zinc-200"
+            >
+              <span className="flex items-center gap-2">
+                <Megaphone className="h-4 w-4 text-[#d4a13a]" />
+                Reklam &amp; VIP Vitrin
+              </span>
+              <span className="rounded-full bg-[#d4a13a]/15 px-2 py-0.5 font-mono text-xs font-bold text-[#9a6712] dark:text-[#f4c861]">
+                Alanlar
               </span>
             </Link>
 

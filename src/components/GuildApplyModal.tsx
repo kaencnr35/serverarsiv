@@ -23,17 +23,25 @@ function GuildApplyForm({
 
   const [discordTag, setDiscordTag] = useState(initialDiscord);
   const [note, setNote] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = applyToGuild(guild.id, { discordTag, note });
-    if (!res.ok) {
-      setError(res.error ?? 'Başvuru iletilemedi.');
-      return;
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setError('');
+    try {
+      const res = await applyToGuild(guild.id, { discordTag, note });
+      if (!res.ok) {
+        setError(res.error ?? 'Başvuru iletilemedi.');
+        return;
+      }
+      onClose();
+      showToast(`"${guild.name}" loncasına iletişim bilgilerinizle başvuru iletildi!`);
+    } finally {
+      setIsSubmitting(false);
     }
-    onClose();
-    showToast(`"${guild.name}" loncasına iletişim bilgilerinizle başvuru iletildi!`);
   };
 
   return (
@@ -97,10 +105,11 @@ function GuildApplyForm({
         </button>
         <button
           type="submit"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-5 py-2.5 text-xs font-extrabold text-[#141518] shadow-[0_4px_16px_rgba(212,161,58,0.3)] hover:brightness-105"
+          disabled={isSubmitting}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-5 py-2.5 text-xs font-extrabold text-[#141518] shadow-[0_4px_16px_rgba(212,161,58,0.3)] hover:brightness-105 disabled:opacity-60"
         >
           <Send className="h-4 w-4" />
-          <span>Başvuruyu Gönder</span>
+          <span>{isSubmitting ? 'Gönderiliyor...' : 'Başvuruyu Gönder'}</span>
         </button>
       </div>
     </form>

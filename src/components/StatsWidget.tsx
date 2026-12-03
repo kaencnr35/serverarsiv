@@ -2,37 +2,43 @@
 
 import { useMemo } from 'react';
 import { BarChart3 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
 import { useGuilds } from '@/context/GuildContext';
-import { useServers } from '@/context/ServerContext';
+import { useServers, useSiteConfig } from '@/context/ServerContext';
 import { GUIDES_DATA } from '@/data/guides';
 import { isWithinNextSevenDays } from '@/data/servers';
-import { contentStore, DEFAULT_CONTENT, resolveStatValue, StatCounts } from '@/lib/siteContent';
-import { useIsHydrated } from '@/lib/useIsHydrated';
+import { resolveStatValue, StatCounts } from '@/lib/siteContent';
+import { useNowMs } from '@/lib/useIsHydrated';
 
 export function useStatCounts(): StatCounts {
   const { servers, totalLikesCount, totalReviewsCount } = useServers();
   const { guilds } = useGuilds();
-  const { accounts } = useAuth();
-  return useMemo(
-    () => ({
-      servers: servers.length,
-      vipServers: servers.filter((s) => s.isVip).length,
-      guilds: guilds.length,
+  const siteConfig = useSiteConfig();
+  const nowMs = useNowMs();
+  const approvedServers = useMemo(
+    () => servers.filter((s) => (s.status ?? 'approved') === 'approved'),
+    [servers]
+  );
+  const approvedGuilds = useMemo(
+    () => guilds.filter((g) => (g.status ?? 'approved') === 'approved'),
+    [guilds]
+  );
+
+  return useMemo(() => {
+    return {
+      servers: approvedServers.length,
+      vipServers: approvedServers.filter((s) => s.isVip).length,
+      guilds: approvedGuilds.length,
       guides: GUIDES_DATA.length,
-      thisWeek: servers.filter((s) => isWithinNextSevenDays(s.openingDate)).length,
+      thisWeek: approvedServers.filter((s) => isWithinNextSevenDays(s.openingDate, nowMs)).length,
       likes: totalLikesCount,
       reviews: totalReviewsCount,
-      members: accounts.length > 0 ? Math.max(0, accounts.length - 1) : 0,
-    }),
-    [servers, guilds, totalLikesCount, totalReviewsCount, accounts.length]
-  );
+      members: siteConfig.memberCount,
+    };
+  }, [approvedServers, approvedGuilds, totalLikesCount, totalReviewsCount, siteConfig.memberCount, nowMs]);
 }
 
 export function StatsWidget({ className = '' }: { className?: string }) {
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const counts = useStatCounts();
 
   if (content.stats.length === 0) return null;

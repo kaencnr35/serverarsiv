@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Crown, ExternalLink, Megaphone, Sparkles } from 'lucide-react';
 import { COMMUNITY_LINKS } from '@/config/community';
-import { contentStore, DEFAULT_CONTENT } from '@/lib/siteContent';
-import { useIsHydrated } from '@/lib/useIsHydrated';
+import { useSiteConfig } from '@/context/ServerContext';
 import { DiscordIcon } from './SocialIcons';
 
 interface HeroSlide {
@@ -62,9 +62,7 @@ const HERO_AD_SLIDES: HeroSlide[] = [
 ];
 
 export function SiteAnnouncementBar() {
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const { announcementEnabled, announcementText } = content.settings;
 
   if (!announcementEnabled || !announcementText.trim()) return null;
@@ -82,9 +80,7 @@ export function SiteAnnouncementBar() {
 }
 
 export function HeroAdSlider() {
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const slot = content.settings.ads.heroTop;
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
 
@@ -221,6 +217,12 @@ export function HeroAdSlider() {
             <DiscordIcon className="h-4 w-4 shrink-0" />
             <span>Discord&apos;dan Reklam Ver</span>
           </a>
+          <Link
+            href="/reklam"
+            className="inline-flex items-center justify-center rounded-xl border border-[#d4a13a]/45 bg-white/90 px-4 py-2 text-[11px] font-extrabold text-[#9a6712] transition-colors hover:bg-[#d4a13a]/10 dark:border-[#f4c861]/35 dark:bg-[#15161b] dark:text-[#f4c861]"
+          >
+            Reklam Alanları &amp; Ölçüler
+          </Link>
         </div>
       </div>
 
@@ -256,9 +258,7 @@ interface SideAdBannerProps {
 
 export function SideAdBanner({ side }: SideAdBannerProps) {
   const isLeft = side === 'left';
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const slot = isLeft ? content.settings.ads.leftTower : content.settings.ads.rightTower;
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
 
@@ -348,6 +348,12 @@ export function SideAdBanner({ side }: SideAdBannerProps) {
           <DiscordIcon className="h-3.5 w-3.5 shrink-0" />
           <span>Discord İletişim</span>
         </a>
+        <Link
+          href="/reklam"
+          className="block text-[10px] font-bold text-[#9a6712] underline-offset-2 hover:underline dark:text-[#f4c861]"
+        >
+          Tüm Reklam Slotları
+        </Link>
       </div>
     </aside>
   );
@@ -407,9 +413,7 @@ const BANNER_SLIDES: BannerSlide[] = [
 ];
 
 export function PromoBannerSlider() {
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const slot = content.settings.ads.midBanner;
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
 

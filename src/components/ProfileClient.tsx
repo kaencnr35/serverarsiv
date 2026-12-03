@@ -110,9 +110,9 @@ export function ProfileClient() {
     setIsEditing(true);
   };
 
-  const handleSaveProfile = (e: FormEvent) => {
+  const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
-    const res = updateProfile({
+    const res = await updateProfile({
       username: editUsername,
       kingdom: editKingdom,
       favoriteClass: editClass,

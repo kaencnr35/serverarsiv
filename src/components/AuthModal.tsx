@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useServers } from '@/context/ServerContext';
 import { KINGDOMS } from '@/data/guilds';
 import { CharacterClass, Kingdom, UserRole } from '@/types/server';
+import { TurnstileWidget } from './TurnstileWidget';
 
 const CLASSES: CharacterClass[] = ['Savaşçı', 'Ninja', 'Sura', 'Şaman', 'Lycan'];
 const ROLES: UserRole[] = ['Üye', 'Lonca Lideri', 'Sunucu Sahibi'];
@@ -31,46 +32,63 @@ export function AuthModal() {
   const [favoriteClass, setFavoriteClass] = useState<CharacterClass>('Savaşçı');
   const [role, setRole] = useState<UserRole>('Üye');
   const [regDiscord, setRegDiscord] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   if (!authModalMode) return null;
 
   const isLogin = authModalMode === 'login';
 
-  const handleLoginSubmit = (e: FormEvent) => {
+  const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = login(identifier, loginPassword);
-    if (!res.ok) {
-      setError(res.error ?? 'Giriş yapılamadı.');
-      return;
-    }
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setError('');
-    setIdentifier('');
-    setLoginPassword('');
-    showToast('Başarıyla giriş yaptınız!');
+    try {
+      const res = await login(identifier, loginPassword, turnstileToken);
+      if (!res.ok) {
+        setError(res.error ?? 'Giriş yapılamadı.');
+        return;
+      }
+      setIdentifier('');
+      setLoginPassword('');
+      setTurnstileToken('');
+      showToast('Başarıyla giriş yaptınız!');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleRegisterSubmit = (e: FormEvent) => {
+  const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = register({
-      username,
-      email,
-      password: regPassword,
-      kingdom,
-      favoriteClass,
-      role,
-      discordTag: regDiscord,
-    });
-    if (!res.ok) {
-      setError(res.error ?? 'Kayıt tamamlanamadı.');
-      return;
-    }
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setError('');
-    setUsername('');
-    setEmail('');
-    setRegPassword('');
-    setRegDiscord('');
-    showToast('Üyeliğiniz oluşturuldu, hoş geldiniz!');
+    try {
+      const res = await register({
+        username,
+        email,
+        password: regPassword,
+        kingdom,
+        favoriteClass,
+        role,
+        discordTag: regDiscord,
+        turnstileToken,
+      });
+      if (!res.ok) {
+        setError(res.error ?? 'Kayıt tamamlanamadı.');
+        return;
+      }
+      setUsername('');
+      setEmail('');
+      setRegPassword('');
+      setRegDiscord('');
+      setTurnstileToken('');
+      showToast('Üyeliğiniz oluşturuldu, hoş geldiniz!');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -180,12 +198,15 @@ export function AuthModal() {
               />
             </div>
 
+            <TurnstileWidget onToken={setTurnstileToken} />
+
             <button
               type="submit"
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-sm font-extrabold text-[#141518] shadow-[0_6px_18px_rgba(212,161,58,0.3)] hover:brightness-105"
+              disabled={isSubmitting}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-sm font-extrabold text-[#141518] shadow-[0_6px_18px_rgba(212,161,58,0.3)] hover:brightness-105 disabled:opacity-60"
             >
               <LogIn className="h-4 w-4" />
-              <span>Giriş Yap</span>
+              <span>{isSubmitting ? 'Giriş yapılıyor...' : 'Giriş Yap'}</span>
             </button>
           </form>
         ) : (
@@ -311,12 +332,15 @@ export function AuthModal() {
               </div>
             </div>
 
+            <TurnstileWidget onToken={setTurnstileToken} />
+
             <button
               type="submit"
-              className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-sm font-extrabold text-[#141518] shadow-[0_6px_18px_rgba(212,161,58,0.3)] hover:brightness-105"
+              disabled={isSubmitting}
+              className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-sm font-extrabold text-[#141518] shadow-[0_6px_18px_rgba(212,161,58,0.3)] hover:brightness-105 disabled:opacity-60"
             >
               <UserPlus className="h-4 w-4" />
-              <span>Üyeliği Tamamla</span>
+              <span>{isSubmitting ? 'Oluşturuluyor...' : 'Üyeliği Tamamla'}</span>
             </button>
           </form>
         )}

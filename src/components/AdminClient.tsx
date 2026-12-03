@@ -7,7 +7,10 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  Bell,
   BookOpen,
+  CheckCircle2,
+  Clock,
   Crown,
   ImagePlus,
   LayoutDashboard,
@@ -22,16 +25,18 @@ import {
   Server,
   Shield,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Swords,
   ThumbsUp,
   Trash2,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useGuilds } from '@/context/GuildContext';
-import { useServers } from '@/context/ServerContext';
+import { useServers, useSiteConfig } from '@/context/ServerContext';
 import { GUIDES_DATA } from '@/data/guides';
 import { GUILD_STYLES, KINGDOMS, RECRUIT_STATUSES } from '@/data/guilds';
 import { formatOpeningDateTr, LEVEL_RANGES, SERVER_TYPES } from '@/data/servers';
@@ -41,26 +46,51 @@ import {
   AdSlotOverride,
   AUTO_STAT_OPTIONS,
   AutoStatKey,
-  contentStore,
-  DEFAULT_CONTENT,
+  DEFAULT_NOTIFICATIONS,
   DEFAULT_SETTINGS,
   DEFAULT_STATS,
+  newNotificationId,
   newStatId,
   SiteSettings,
   SiteStat,
 } from '@/lib/siteContent';
-import { useIsHydrated } from '@/lib/useIsHydrated';
+import { uploadMediaFileToServer } from '@/lib/uploadMedia';
 import {
   GuildItem,
   Kingdom,
   LevelRange,
+  ListingStatus,
   RecruitStatus,
   ServerItem,
   ServerSystems,
   ServerType,
+  SiteNotification,
   UserRole,
 } from '@/types/server';
 import { StatsWidget, useStatCounts } from './StatsWidget';
+
+async function uploadOptimizedBanner(
+  file: File
+): Promise<{ ok: true; url: string; isVideo: boolean } | { ok: false; error: string }> {
+  const res = await optimizeBannerMediaFile(file);
+  if (!res.ok || !res.url) {
+    return { ok: false, error: res.error ?? 'Dosya doğrulanamadı.' };
+  }
+  let targetFile: File = file;
+  if (!res.isVideo && res.url.startsWith('data:image/webp')) {
+    try {
+      const fetched = await fetch(res.url);
+      const blob = await fetched.blob();
+      const base = file.name.replace(/\.[^.]+$/, '') || 'banner';
+      targetFile = new File([blob], `${base}.webp`, { type: 'image/webp' });
+    } catch {
+      targetFile = file;
+    }
+  } else if (res.isVideo && res.url.startsWith('blob:')) {
+    URL.revokeObjectURL(res.url);
+  }
+  return uploadMediaFileToServer(targetFile);
+}
 
 type AdminTab = 'overview' | 'servers' | 'guilds' | 'stats' | 'ads' | 'community';
 
@@ -116,22 +146,29 @@ function AdminLoginGate() {
   const { showToast } = useServers();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = login(username, password);
-    if (!res.ok) {
-      setError(res.error ?? 'Giriş yapılamadı.');
-      return;
-    }
-    if (username.trim().toLowerCase() !== 'serverarsivi') {
-      setError('Bu hesap yönetici yetkisine sahip değil.');
-      return;
-    }
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setError('');
-    setPassword('');
-    showToast('Yönetici paneline hoş geldiniz.');
+    try {
+      const res = await login(username, password);
+      if (!res.ok) {
+        setError(res.error ?? 'Giriş yapılamadı.');
+        return;
+      }
+      if (res.user?.role !== 'Yönetici' && username.trim().toLowerCase() !== 'serverarsivi') {
+        setError('Bu hesap yönetici yetkisine sahip değil.');
+        return;
+      }
+      setPassword('');
+      showToast('Yönetici paneline hoş geldiniz.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -213,10 +250,11 @@ function AdminLoginGate() {
 
           <button
             type="submit"
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-xs font-extrabold text-[#141518] shadow hover:brightness-105"
+            disabled={isSubmitting}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-xs font-extrabold text-[#141518] shadow hover:brightness-105 disabled:opacity-60"
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>Yönetim Paneline Gir</span>
+            <span>{isSubmitting ? 'Doğrulanıyor...' : 'Yönetim Paneline Gir'}</span>
           </button>
         </form>
       </div>
@@ -234,7 +272,7 @@ function ServerEditorForm({
   onClose,
 }: {
   server: ServerItem;
-  onSave: (slug: string, patch: Partial<ServerItem>) => void;
+  onSave: (slug: string, patch: Partial<ServerItem>) => Promise<void> | void;
   onClose: () => void;
 }) {
   const { showToast } = useServers();
@@ -249,6 +287,8 @@ function ServerEditorForm({
   const [timeStr, setTimeStr] = useState(initialDt.time);
   const [isVip, setIsVip] = useState(server.isVip);
   const [vipTier, setVipTier] = useState<'ALTIN' | 'EFSANE'>(server.vipTier ?? 'ALTIN');
+  const [mobileSupport, setMobileSupport] = useState(Boolean(server.mobileSupport));
+  const [listingStatus, setListingStatus] = useState<ListingStatus>(server.status ?? 'approved');
   const [prizePool, setPrizePool] = useState(server.prizePool ?? '');
   const [expectedOnline, setExpectedOnline] = useState(server.expectedOnline);
   const [featuresText, setFeaturesText] = useState(server.features.join(', '));
@@ -264,7 +304,7 @@ function ServerEditorForm({
   const [views, setViews] = useState(String(server.views));
   const [ratingAvg, setRatingAvg] = useState(String(server.ratingAvg));
 
-  const handleLogoUpload = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -273,30 +313,33 @@ function ServerEditorForm({
       showToast(check.error ?? 'Logo yüklenemedi.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setLogoUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    const uploaded = await uploadMediaFileToServer(file);
+    if (!uploaded.ok) {
+      showToast(uploaded.error);
+      return;
+    }
+    setLogoUrl(uploaded.url);
+    showToast('Logo sunucuya yüklendi.');
   };
 
   const handleBannerUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const res = await optimizeBannerMediaFile(file);
-    if (!res.ok || !res.url) {
-      showToast(res.error ?? 'Banner eklenemedi.');
+    const uploaded = await uploadOptimizedBanner(file);
+    if (!uploaded.ok) {
+      showToast(uploaded.error);
       return;
     }
-    setBannerUrl(res.url);
-    setBannerIsVideo(Boolean(res.isVideo));
+    setBannerUrl(uploaded.url);
+    setBannerIsVideo(uploaded.isVideo);
+    showToast('Banner sunucuya yüklendi.');
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const openingIso = `${dateStr}T${timeStr || '21:00'}:00+03:00`;
-    onSave(server.slug, {
+    await onSave(server.slug, {
       name,
       tagline,
       description,
@@ -305,6 +348,8 @@ function ServerEditorForm({
       openingDate: openingIso,
       isVip,
       vipTier: isVip ? vipTier : undefined,
+      mobileSupport,
+      status: listingStatus,
       prizePool,
       expectedOnline,
       features: featuresText
@@ -454,6 +499,26 @@ function ServerEditorForm({
                 <span>{label}</span>
               </label>
             ))}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-500/45 bg-sky-500/12 px-2.5 py-1 text-xs font-bold text-sky-700 dark:text-sky-300">
+              <input
+                type="checkbox"
+                checked={mobileSupport}
+                onChange={(e) => setMobileSupport(e.target.checked)}
+                className="accent-sky-600"
+              />
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>Mobil Uyumlu</span>
+            </label>
+            <select
+              value={listingStatus}
+              onChange={(e) => setListingStatus(e.target.value as ListingStatus)}
+              aria-label="İlan Onay Durumu"
+              className="h-8 rounded-lg border border-[#d8d1c2] bg-white px-2 text-xs font-bold dark:border-[#343742] dark:bg-[#15161b]"
+            >
+              <option value="approved">Durum: Onaylı (Yayında)</option>
+              <option value="pending">Durum: Onay Bekliyor</option>
+              <option value="rejected">Durum: Reddedildi</option>
+            </select>
           </div>
         </div>
 
@@ -523,7 +588,7 @@ function GuildEditorForm({
   onClose,
 }: {
   guild: GuildItem;
-  onSave: (id: string, patch: Partial<GuildItem>) => void;
+  onSave: (id: string, patch: Partial<GuildItem>) => Promise<void> | void;
   onClose: () => void;
 }) {
   const { showToast } = useServers();
@@ -541,8 +606,9 @@ function GuildEditorForm({
   const [promoVideoUrl, setPromoVideoUrl] = useState(guild.promoVideoUrl ?? '');
   const [discordUrl, setDiscordUrl] = useState(guild.discordUrl);
   const [isFeatured, setIsFeatured] = useState(Boolean(guild.isFeatured));
+  const [listingStatus, setListingStatus] = useState<ListingStatus>(guild.status ?? 'approved');
 
-  const handleLogoUpload = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -551,16 +617,18 @@ function GuildEditorForm({
       showToast(check.error ?? 'Logo yüklenemedi.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setLogoUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    const uploaded = await uploadMediaFileToServer(file);
+    if (!uploaded.ok) {
+      showToast(uploaded.error);
+      return;
+    }
+    setLogoUrl(uploaded.url);
+    showToast('Lonca logosu sunucuya yüklendi.');
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    onSave(guild.id, {
+    await onSave(guild.id, {
       name,
       kingdom,
       leader,
@@ -583,6 +651,7 @@ function GuildEditorForm({
       promoVideoUrl,
       discordUrl,
       isFeatured,
+      status: listingStatus,
     });
     showToast(`"${name}" loncası güncellendi.`);
     onClose();
@@ -668,11 +737,21 @@ function GuildEditorForm({
             </label>
           </div>
         </div>
-        <div className="flex items-end">
-          <label className="inline-flex h-9 w-full cursor-pointer items-center gap-2 rounded-xl border border-[#d4a13a]/45 bg-[#d4a13a]/12 px-3 text-xs font-extrabold text-[#9a6712] dark:text-[#f4c861]">
+        <div className="flex items-end gap-2">
+          <label className="inline-flex h-9 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-[#d4a13a]/45 bg-[#d4a13a]/12 px-3 text-xs font-extrabold text-[#9a6712] dark:text-[#f4c861]">
             <input type="checkbox" checked={isFeatured} onChange={(e) => setIsFeatured(e.target.checked)} className="accent-[#d4a13a]" />
-            <span>Öne Çıkan Lonca</span>
+            <span>Öne Çıkan</span>
           </label>
+          <select
+            value={listingStatus}
+            onChange={(e) => setListingStatus(e.target.value as ListingStatus)}
+            aria-label="Lonca Onay Durumu"
+            className="h-9 rounded-xl border border-[#d8d1c2] bg-[#f6f4ef] px-2 text-xs font-bold dark:border-[#343742] dark:bg-[#15161b]"
+          >
+            <option value="approved">Onaylı</option>
+            <option value="pending">Bekliyor</option>
+            <option value="rejected">Red</option>
+          </select>
         </div>
 
         <div className="sm:col-span-2 lg:col-span-3">
@@ -904,16 +983,23 @@ function StatsEditorPanel({
 
 function AdsSettingsPanel({
   initialSettings,
+  initialNotifications,
   onSave,
   onReset,
   showToast,
 }: {
   initialSettings: SiteSettings;
-  onSave: (settings: SiteSettings) => void;
-  onReset: () => void;
+  initialNotifications: SiteNotification[];
+  onSave: (settings: SiteSettings, notifications: SiteNotification[]) => Promise<void> | void;
+  onReset: () => Promise<void> | void;
   showToast: (msg: string) => void;
 }) {
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(initialSettings);
+  const [notifDraft, setNotifDraft] = useState<SiteNotification[]>(initialNotifications);
+  const [newTitle, setNewTitle] = useState('');
+  const [newMessage, setNewMessage] = useState('');
+  const [newBadge, setNewBadge] = useState('Duyuru');
+  const [newHref, setNewHref] = useState('');
 
   const updateAdSlot = (key: keyof SiteSettings['ads'], patch: Partial<AdSlotOverride>) => {
     setSettingsDraft((prev) => ({
@@ -932,31 +1018,59 @@ function AdsSettingsPanel({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const res = await optimizeBannerMediaFile(file);
-    if (!res.ok || !res.url) {
-      showToast(res.error ?? 'Görsel yüklenemedi.');
+    const uploaded = await uploadOptimizedBanner(file);
+    if (!uploaded.ok) {
+      showToast(uploaded.error);
       return;
     }
-    updateAdSlot(key, { imageUrl: res.url });
+    updateAdSlot(key, { imageUrl: uploaded.url });
+    showToast('Reklam görseli sunucuya yüklendi.');
+  };
+
+  const addNotificationItem = () => {
+    if (!newTitle.trim() || !newMessage.trim()) {
+      showToast('Bildirim başlığı ve mesajı gereklidir.');
+      return;
+    }
+    const nowTr = new Intl.DateTimeFormat('tr-TR', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date());
+    setNotifDraft((prev) => [
+      {
+        id: newNotificationId(),
+        title: newTitle.trim().slice(0, 80),
+        message: newMessage.trim().slice(0, 220),
+        badge: newBadge.trim() || 'Duyuru',
+        href: newHref.trim() || undefined,
+        createdAt: nowTr,
+        active: true,
+      },
+      ...prev,
+    ]);
+    setNewTitle('');
+    setNewMessage('');
+    setNewHref('');
   };
 
   return (
     <div className="space-y-5 rounded-2xl border border-[#dfd9cc] bg-white p-5 dark:border-[#2f323b] dark:bg-[#1f2127]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ece8df] pb-3 dark:border-[#2f323b]">
         <h2 className="font-[family-name:var(--font-display)] text-lg font-extrabold text-[#16181d] dark:text-white">
-          Site &amp; Reklam Alanları Kontrolü
+          Site, Reklam Alanları &amp; Bildirim Kontrolü
         </h2>
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => void onReset()}
             className="cursor-pointer rounded-xl border border-[#d8d1c2] bg-[#f6f4ef] px-3 py-2 text-xs font-bold dark:border-[#343742] dark:bg-[#15161b]"
           >
             Varsayılana Dön
           </button>
           <button
             type="button"
-            onClick={() => onSave(settingsDraft)}
+            onClick={() => void onSave(settingsDraft, notifDraft)}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] to-[#d4a13a] px-4 py-2 text-xs font-extrabold text-[#141518]"
           >
             <Save className="h-4 w-4" />
@@ -1061,6 +1175,30 @@ function AdsSettingsPanel({
                 placeholder="Tıklama hedef linki (boşsa Discord)"
                 className={INPUT_CLS}
               />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <select
+                  value={slot.availability ?? 'available'}
+                  onChange={(e) =>
+                    updateAdSlot(key, {
+                      availability: e.target.value === 'booked' ? 'booked' : 'available',
+                    })
+                  }
+                  aria-label={`${title} müsaitlik durumu`}
+                  className={INPUT_CLS}
+                >
+                  <option value="available">Durum: Müsait (/reklam)</option>
+                  <option value="booked">Durum: Dolu (/reklam)</option>
+                </select>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={slot.priceNote ?? ''}
+                  onChange={(e) => updateAdSlot(key, { priceNote: e.target.value })}
+                  placeholder="Ücret / rezervasyon notu (Discord)"
+                  className={INPUT_CLS}
+                />
+              </div>
+
               <div className="flex gap-1.5">
                 <input
                   type="text"
@@ -1083,6 +1221,110 @@ function AdsSettingsPanel({
           );
         })}
       </div>
+
+      {/* Site Bildirimleri (Zil Menüsü) Yönetimi */}
+      <div className="space-y-3 rounded-xl border border-[#dfd9cc] bg-[#f7f4ed] p-4 dark:border-[#2f323b] dark:bg-[#15161b]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#16181d] dark:text-white">
+            <Bell className="h-4 w-4 text-[#d4a13a]" />
+            <span>Üst Bildirim Zili Duyuruları ({notifDraft.length})</span>
+          </div>
+          <span className="text-[11px] font-semibold text-[#5c5e68] dark:text-zinc-400">
+            Eklediğiniz veya düzenlediğiniz bildirimler yukarıdaki &quot;Ayarları Kaydet&quot; butonuyla yayınlanır.
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <input
+            type="text"
+            maxLength={80}
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            placeholder="Bildirim başlığı..."
+            className={INPUT_CLS}
+          />
+          <input
+            type="text"
+            maxLength={220}
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            placeholder="Kısa mesaj..."
+            className={`${INPUT_CLS} sm:col-span-2`}
+          />
+          <div className="flex gap-1.5">
+            <select
+              value={newBadge}
+              onChange={(e) => setNewBadge(e.target.value)}
+              className={INPUT_CLS}
+            >
+              <option value="Duyuru">Duyuru</option>
+              <option value="Açılış">Açılış</option>
+              <option value="Reklam">Reklam</option>
+              <option value="Rehber">Rehber</option>
+            </select>
+            <button
+              type="button"
+              onClick={addNotificationItem}
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-gradient-to-r from-[#f4c861] to-[#d4a13a] px-3 text-xs font-extrabold text-[#141518]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Ekle</span>
+            </button>
+          </div>
+        </div>
+        <input
+          type="text"
+          maxLength={140}
+          value={newHref}
+          onChange={(e) => setNewHref(e.target.value)}
+          placeholder="Hedef link (opsiyonel, ör. /sunucu/aresmt2 veya /reklam)"
+          className={INPUT_CLS}
+        />
+
+        <div className="space-y-2 pt-1">
+          {notifDraft.map((n) => (
+            <div
+              key={n.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd9cc] bg-white px-3 py-2 dark:border-[#2f323b] dark:bg-[#1f2127]"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[#16181d] dark:text-white">
+                  <span>{n.title}</span>
+                  <span className="font-mono text-[10px] font-semibold text-[#5c5e68] dark:text-zinc-400">
+                    ({n.createdAt})
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-[#5c5e68] dark:text-zinc-300">{n.message}</p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#d8d1c2] px-2 py-1 text-[11px] font-bold dark:border-[#343742]">
+                  <input
+                    type="checkbox"
+                    checked={n.active !== false}
+                    onChange={(e) =>
+                      setNotifDraft((prev) =>
+                        prev.map((item) =>
+                          item.id === n.id ? { ...item, active: e.target.checked } : item
+                        )
+                      )
+                    }
+                    className="accent-[#d4a13a]"
+                  />
+                  <span>Aktif</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setNotifDraft((prev) => prev.filter((item) => item.id !== n.id))}
+                  aria-label="Bildirimi sil"
+                  className="inline-flex cursor-pointer items-center rounded-lg border border-rose-500/35 bg-rose-500/10 p-1.5 text-rose-600 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1103,13 +1345,12 @@ export function AdminClient() {
     removeServer,
     adminDeleteReview,
     adminResetAllInteractions,
+    saveAdminConfig,
     showToast,
   } = useServers();
   const { guilds, openAddGuildModal, updateGuild, removeGuild } = useGuilds();
 
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const counts = useStatCounts();
   const searchParams = useSearchParams();
 
@@ -1120,7 +1361,7 @@ export function AdminClient() {
 
   const [tabOverride, setTabOverride] = useState<AdminTab | null>(null);
   const [serverQuery, setServerQuery] = useState('');
-  const [serverVipFilter, setServerVipFilter] = useState<'ALL' | 'VIP' | 'STD'>('ALL');
+  const [serverVipFilter, setServerVipFilter] = useState<'ALL' | 'VIP' | 'STD' | 'PENDING'>('ALL');
   const [editingServerOverride, setEditingServerOverride] = useState<string | null | undefined>(
     undefined
   );
@@ -1133,6 +1374,16 @@ export function AdminClient() {
   const [confirmDeleteGuild, setConfirmDeleteGuild] = useState<string | null>(null);
   const [confirmResetStats, setConfirmResetStats] = useState(false);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+
+  const pendingServers = useMemo(
+    () => servers.filter((s) => s.status === 'pending'),
+    [servers]
+  );
+  const pendingGuilds = useMemo(
+    () => guilds.filter((g) => g.status === 'pending'),
+    [guilds]
+  );
+  const pendingTotal = pendingServers.length + pendingGuilds.length;
 
   const activeTab = tabOverride ?? urlTab ?? 'overview';
   const editingServerSlug =
@@ -1151,6 +1402,7 @@ export function AdminClient() {
   const filteredServers = useMemo(() => {
     const q = serverQuery.trim().toLowerCase();
     return servers.filter((s) => {
+      if (serverVipFilter === 'PENDING' && s.status !== 'pending') return false;
       if (serverVipFilter === 'VIP' && !s.isVip) return false;
       if (serverVipFilter === 'STD' && s.isVip) return false;
       if (q && !`${s.name} ${s.slug} ${s.levelRange} ${s.type}`.toLowerCase().includes(q)) {
@@ -1178,33 +1430,37 @@ export function AdminClient() {
     ? guilds.find((g) => g.id === editingGuildId) ?? null
     : null;
 
-  const saveStatsConfig = (title: string, statsRows: SiteStat[]) => {
+  const saveStatsConfig = async (title: string, statsRows: SiteStat[]) => {
     const cleanRows = statsRows.filter((r) => r.label.trim().length > 0);
-    const cur = contentStore.read();
-    contentStore.write({
-      ...cur,
+    const ok = await saveAdminConfig({
       statsTitle: title.trim() || 'İstatistikler',
       stats: cleanRows,
     });
-    showToast('Sağ panel istatistikleri güncellendi!');
+    showToast(ok ? 'Sağ panel istatistikleri güncellendi!' : 'Ayarlar kaydedilemedi.');
   };
 
-  const resetDefaultStats = () => {
-    const cur = contentStore.read();
-    contentStore.write({ ...cur, statsTitle: 'İstatistikler', stats: DEFAULT_STATS });
-    showToast('İstatistikler varsayılanlara döndürüldü.');
+  const resetDefaultStats = async () => {
+    const ok = await saveAdminConfig({
+      statsTitle: 'İstatistikler',
+      stats: DEFAULT_STATS,
+    });
+    showToast(ok ? 'İstatistikler varsayılanlara döndürüldü.' : 'İşlem başarısız.');
   };
 
-  const saveSettings = (nextSettings: SiteSettings) => {
-    const cur = contentStore.read();
-    contentStore.write({ ...cur, settings: nextSettings });
-    showToast('Site ve reklam alanı ayarları kaydedildi!');
+  const saveSettings = async (nextSettings: SiteSettings, nextNotifs: SiteNotification[]) => {
+    const ok = await saveAdminConfig({
+      settings: nextSettings,
+      notifications: nextNotifs,
+    });
+    showToast(ok ? 'Site, reklam ve bildirim ayarları kaydedildi!' : 'Ayarlar kaydedilemedi.');
   };
 
-  const resetSettings = () => {
-    const cur = contentStore.read();
-    contentStore.write({ ...cur, settings: DEFAULT_SETTINGS });
-    showToast('Reklam ve site ayarları sıfırlandı.');
+  const resetSettings = async () => {
+    const ok = await saveAdminConfig({
+      settings: DEFAULT_SETTINGS,
+      notifications: DEFAULT_NOTIFICATIONS,
+    });
+    showToast(ok ? 'Reklam ve bildirim ayarları sıfırlandı.' : 'İşlem başarısız.');
   };
 
   const tabs: { id: AdminTab; label: string; Icon: typeof LayoutDashboard }[] = [
@@ -1281,6 +1537,116 @@ export function AdminClient() {
       {/* TAB 1: GENEL BAKIŞ */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          {pendingTotal > 0 && (
+            <section className="rounded-2xl border-2 border-amber-500/50 bg-amber-500/10 p-5 dark:border-amber-400/40 dark:bg-amber-500/12">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-amber-800 dark:text-amber-300">
+                  <Clock className="h-4 w-4" />
+                  <span>Onay Bekleyen İlanlar ({pendingTotal})</span>
+                </div>
+                <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-200/80">
+                  Onayladığınız ilanlar anında ana listede yayınlanır.
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {pendingServers.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dfd9cc] bg-white px-4 py-2.5 dark:border-[#2f323b] dark:bg-[#1f2127]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-[#16181d] dark:text-white">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-800 dark:text-amber-300">
+                          SUNUCU
+                        </span>
+                        <span>{s.name}</span>
+                        <span className="font-mono text-[11px] font-semibold text-[#5c5e68] dark:text-zinc-400">
+                          {s.levelRange} • {s.type}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#5c5e68] dark:text-zinc-400">
+                        {s.tagline}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateServer(s.slug, { status: 'approved' });
+                          showToast(`"${s.name}" onaylandı ve yayınlandı!`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:brightness-110"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Onayla &amp; Yayınla</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateServer(s.slug, { status: 'rejected' });
+                          showToast(`"${s.name}" reddedildi.`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Reddet</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {pendingGuilds.map((g) => (
+                  <div
+                    key={g.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dfd9cc] bg-white px-4 py-2.5 dark:border-[#2f323b] dark:bg-[#1f2127]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-[#16181d] dark:text-white">
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-800 dark:text-amber-300">
+                          LONCA
+                        </span>
+                        <span>{g.name}</span>
+                        <span className="font-mono text-[11px] font-semibold text-[#5c5e68] dark:text-zinc-400">
+                          {g.kingdom} • Hedef: {g.targetServer}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#5c5e68] dark:text-zinc-400">
+                        Lider: {g.leader}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateGuild(g.id, { status: 'approved' });
+                          showToast(`"${g.name}" loncası onaylandı!`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:brightness-110"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Onayla &amp; Yayınla</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateGuild(g.id, { status: 'rejected' });
+                          showToast(`"${g.name}" loncası reddedildi.`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Reddet</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {[
               { label: 'Toplam Sunucu', value: servers.length, Icon: Server },
@@ -1404,7 +1770,7 @@ export function AdminClient() {
                 placeholder="Sunucu ara..."
                 className="h-9 w-56 rounded-xl border border-[#d8d1c2] bg-[#f6f4ef] px-3 text-xs dark:border-[#343742] dark:bg-[#15161b] dark:text-zinc-100"
               />
-              {(['ALL', 'VIP', 'STD'] as const).map((f) => (
+              {(['ALL', 'VIP', 'STD', 'PENDING'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -1415,7 +1781,13 @@ export function AdminClient() {
                       : 'border-[#d8d1c2] bg-[#f6f4ef] dark:border-[#343742] dark:bg-[#15161b]'
                   }`}
                 >
-                  {f === 'ALL' ? 'Tümü' : f === 'VIP' ? 'Sadece VIP' : 'Standart'}
+                  {f === 'ALL'
+                    ? 'Tümü'
+                    : f === 'VIP'
+                      ? 'Sadece VIP'
+                      : f === 'STD'
+                        ? 'Standart'
+                        : `Onay Bekleyen (${pendingServers.length})`}
                 </button>
               ))}
             </div>
@@ -1441,6 +1813,16 @@ export function AdminClient() {
                     <span className="font-[family-name:var(--font-display)] text-base font-extrabold text-[#16181d] dark:text-white">
                       {s.name}
                     </span>
+                    {s.status === 'pending' && (
+                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
+                        ONAY BEKLİYOR
+                      </span>
+                    )}
+                    {s.status === 'rejected' && (
+                      <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-300">
+                        REDDEDİLDİ
+                      </span>
+                    )}
                     {s.isVip && (
                       <span className="rounded bg-[#d4a13a]/20 px-2 py-0.5 text-[10px] font-extrabold text-[#9a6712] dark:text-[#f4c861]">
                         VIP {s.vipTier ?? 'ALTIN'}
@@ -1456,10 +1838,36 @@ export function AdminClient() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {s.status === 'pending' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateServer(s.slug, { status: 'approved' });
+                          showToast(`"${s.name}" onaylandı ve yayınlandı!`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-extrabold text-white"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Onayla</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateServer(s.slug, { status: 'rejected' });
+                          showToast(`"${s.name}" reddedildi.`);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Reddet</span>
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      updateServer(s.slug, { isVip: !s.isVip, vipTier: !s.isVip ? 'ALTIN' : undefined });
+                    onClick={async () => {
+                      await updateServer(s.slug, { isVip: !s.isVip, vipTier: !s.isVip ? 'ALTIN' : undefined });
                       showToast(`"${s.name}" ${!s.isVip ? 'VIP vitrine taşındı.' : 'standart listeye alındı.'}`);
                     }}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#d4a13a]/40 bg-[#d4a13a]/12 px-2.5 py-1.5 text-xs font-bold text-[#9a6712] dark:text-[#f4c861]"
@@ -1559,6 +1967,11 @@ export function AdminClient() {
                     <span className="rounded bg-[#f6f4ef] px-2 py-0.5 text-[11px] font-bold dark:bg-[#15161b]">
                       {g.kingdom} • {g.serverStyle} • {g.recruitStatus}
                     </span>
+                    {g.status === 'pending' && (
+                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
+                        ONAY BEKLİYOR
+                      </span>
+                    )}
                     {g.isFeatured && (
                       <span className="rounded bg-[#d4a13a]/20 px-2 py-0.5 text-[10px] font-extrabold text-[#9a6712] dark:text-[#f4c861]">
                         ÖNE ÇIKAN
@@ -1571,6 +1984,19 @@ export function AdminClient() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {g.status === 'pending' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await updateGuild(g.id, { status: 'approved' });
+                        showToast(`"${g.name}" loncası onaylandı!`);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-extrabold text-white"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Onayla</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1642,8 +2068,9 @@ export function AdminClient() {
       {/* TAB 5: REKLAM & SİTE */}
       {activeTab === 'ads' && (
         <AdsSettingsPanel
-          key={JSON.stringify(content.settings)}
+          key={`${JSON.stringify(content.settings)}-${JSON.stringify(content.notifications)}`}
           initialSettings={content.settings}
+          initialNotifications={content.notifications}
           onSave={saveSettings}
           onReset={resetSettings}
           showToast={showToast}

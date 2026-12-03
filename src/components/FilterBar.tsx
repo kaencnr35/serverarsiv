@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { LEVEL_RANGES, SERVER_TYPES } from '@/data/servers';
@@ -32,6 +33,8 @@ interface FilterBarProps {
   onSortChange: (val: ServerSortOption) => void;
   onlyThisWeek: boolean;
   onToggleThisWeek: () => void;
+  onlyMobile: boolean;
+  onToggleMobile: () => void;
   pauseAnimations: boolean;
   onTogglePauseAnimations: () => void;
   onReset: () => void;
@@ -49,6 +52,8 @@ export function FilterBar({
   onSortChange,
   onlyThisWeek,
   onToggleThisWeek,
+  onlyMobile,
+  onToggleMobile,
   pauseAnimations,
   onTogglePauseAnimations,
   onReset,
@@ -59,7 +64,8 @@ export function FilterBar({
     selectedLevel !== 'ALL' ||
     selectedType !== 'ALL' ||
     sortBy !== 'opening' ||
-    onlyThisWeek;
+    onlyThisWeek ||
+    onlyMobile;
 
   return (
     <section
@@ -104,6 +110,20 @@ export function FilterBar({
             >
               <CalendarClock className="h-4 w-4 text-[#e5481d] dark:text-[#ff6b2b]" />
               <span>Bu Hafta Açılacaklar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleMobile}
+              aria-pressed={onlyMobile}
+              className={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all sm:text-sm ${
+                onlyMobile
+                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 shadow-[0_2px_12px_rgba(14,165,233,0.18)] dark:border-sky-400/60 dark:bg-sky-500/20 dark:text-sky-300'
+                  : 'border-[#d8d1c2] bg-[#f6f4ef] text-[#23252b] hover:border-sky-500/50 hover:text-sky-700 dark:border-[#343742] dark:bg-[#15161b] dark:text-zinc-200 dark:hover:text-sky-300'
+              }`}
+            >
+              <Smartphone className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <span>Mobil Uyumlu</span>
             </button>
 
             <button

@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { FileArchive, Film, ImagePlus, Trash2, UploadCloud } from 'lucide-react';
 import { optimizeBannerMediaFile } from '@/lib/mediaOptimizer';
 import { validateDesignFile, validateLogoImageFile } from '@/lib/security';
+import { uploadMediaFileToServer } from '@/lib/uploadMedia';
 import { DesignAssetMeta } from '@/types/server';
 import { SmartMediaBanner } from './SmartMediaBanner';
 
@@ -55,7 +56,7 @@ export function DesignFilesUploader({
   const [isOptimizingBanner, setIsOptimizingBanner] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  const handleLogoFile = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleLogoFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -66,23 +67,20 @@ export function DesignFilesUploader({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') {
-        setUploadError('Logo dosyası okunamadı.');
-        return;
-      }
-      setUploadError('');
-      onLogoChange(reader.result, file.name, {
-        id: `logo-${Date.now()}`,
-        name: file.name,
-        sizeBytes: file.size,
-        mimeType: file.type,
-        category: 'logo',
-      });
-    };
-    reader.onerror = () => setUploadError('Logo dosyası okunurken hata oluştu.');
-    reader.readAsDataURL(file);
+    setUploadError('');
+    const uploaded = await uploadMediaFileToServer(file);
+    if (!uploaded.ok) {
+      setUploadError(uploaded.error);
+      return;
+    }
+
+    onLogoChange(uploaded.url, file.name, {
+      id: `logo-${Date.now()}`,
+      name: file.name,
+      sizeBytes: file.size,
+      mimeType: file.type,
+      category: 'logo',
+    });
   };
 
   const handleBannerFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -95,17 +93,38 @@ export function DesignFilesUploader({
     setBannerWarning('');
 
     const result = await optimizeBannerMediaFile(file);
+    if (!result.ok || !result.url) {
+      setIsOptimizingBanner(false);
+      setUploadError(result.error ?? 'Banner dosyası eklenemedi.');
+      return;
+    }
+
+    let uploadTarget: File = file;
+    if (!result.isVideo && result.url.startsWith('data:image/webp')) {
+      try {
+        const res = await fetch(result.url);
+        const blob = await res.blob();
+        const base = file.name.replace(/\.[^.]+$/, '') || 'banner';
+        uploadTarget = new File([blob], `${base}.webp`, { type: 'image/webp' });
+      } catch {
+        uploadTarget = file;
+      }
+    } else if (result.isVideo && result.url.startsWith('blob:')) {
+      URL.revokeObjectURL(result.url);
+    }
+
+    const uploaded = await uploadMediaFileToServer(uploadTarget);
     setIsOptimizingBanner(false);
 
-    if (!result.ok || !result.url) {
-      setUploadError(result.error ?? 'Banner dosyası eklenemedi.');
+    if (!uploaded.ok) {
+      setUploadError(uploaded.error);
       return;
     }
 
     if (result.warning) {
       setBannerWarning(result.warning);
     }
-    onBannerChange(result.url, Boolean(result.isVideo), result.info ?? '');
+    onBannerChange(uploaded.url, uploaded.isVideo, result.info ?? '');
   };
 
   const processDesignFiles = (fileList: FileList | null) => {

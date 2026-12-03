@@ -31,13 +31,14 @@ export function AddGuildModal() {
   const [logoUrl, setLogoUrl] = useState('');
   const [logoFileName, setLogoFileName] = useState('');
   const [designAssets, setDesignAssets] = useState<DesignAssetMeta[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   if (!isAddGuildModalOpen) return null;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || isSubmitting) return;
 
     if (!name.trim()) {
       setError('Lütfen lonca adını girin.');
@@ -62,34 +63,45 @@ export function AddGuildModal() {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    addGuild({
-      name,
-      logoUrl: logoUrl || undefined,
-      promoVideoUrl: promoVideoUrl.trim() || undefined,
-      designAssets: designAssets.length > 0 ? designAssets : undefined,
-      kingdom,
-      leader: effectiveLeader,
-      targetServer,
-      serverStyle,
-      recruitStatus,
-      description,
-      requirements,
-      discordUrl,
-    });
-
-    setName('');
-    setLeader('');
-    setDescription('');
-    setDiscordUrl('');
-    setPromoVideoUrl('');
-    setLogoUrl('');
-    setLogoFileName('');
-    setDesignAssets([]);
+    setIsSubmitting(true);
     setError('');
-    closeAddGuildModal();
+    try {
+      const res = await addGuild({
+        name,
+        logoUrl: logoUrl || undefined,
+        promoVideoUrl: promoVideoUrl.trim() || undefined,
+        designAssets: designAssets.length > 0 ? designAssets : undefined,
+        kingdom,
+        leader: effectiveLeader,
+        targetServer,
+        serverStyle,
+        recruitStatus,
+        description,
+        requirements,
+        discordUrl,
+      });
 
-    if (pathname !== '/loncalar') {
-      router.push('/loncalar');
+      if (!res.ok) {
+        setError(res.error ?? 'Lonca ilanı kaydedilemedi.');
+        return;
+      }
+
+      setName('');
+      setLeader('');
+      setDescription('');
+      setDiscordUrl('');
+      setPromoVideoUrl('');
+      setLogoUrl('');
+      setLogoFileName('');
+      setDesignAssets([]);
+      setError('');
+      closeAddGuildModal();
+
+      if (pathname !== '/loncalar') {
+        router.push('/loncalar');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -426,10 +438,11 @@ export function AddGuildModal() {
               </button>
               <button
                 type="submit"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-5 py-2.5 text-xs font-extrabold text-[#141518] shadow-[0_4px_16px_rgba(212,161,58,0.3)] hover:brightness-105"
+                disabled={isSubmitting}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-5 py-2.5 text-xs font-extrabold text-[#141518] shadow-[0_4px_16px_rgba(212,161,58,0.3)] hover:brightness-105 disabled:opacity-60"
               >
                 <Plus className="h-4 w-4 stroke-[2.5]" />
-                <span>Ücretsiz Lonca İlanını Yayınla</span>
+                <span>{isSubmitting ? 'Gönderiliyor...' : 'Ücretsiz Lonca İlanını Yayınla'}</span>
               </button>
             </div>
           </form>

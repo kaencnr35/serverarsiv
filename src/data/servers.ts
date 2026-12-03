@@ -36,18 +36,36 @@ export function formatOpeningDateTr(iso: string): string {
 }
 
 /**
- * Sunucu açılış tarihinin referans haftası (önümüzdeki 7 gün) içinde
- * olup olmadığını deterministik olarak kontrol eder.
+ * Sunucu açılış tarihinin önümüzdeki 7 gün içinde
+ * olup olmadığını kontrol eder. `nowMs` verilmezse prerender için
+ * `BASE_CALENDAR` baz alınır.
  */
-export function isWithinNextSevenDays(iso: string): boolean {
+export function isWithinNextSevenDays(iso: string, nowMs?: number): boolean {
   const { year, month, day } = BASE_CALENDAR;
-  const todayMidnightMs = Date.parse(
-    `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00+03:00`
-  );
+  const refMs =
+    typeof nowMs === 'number' && Number.isFinite(nowMs)
+      ? nowMs
+      : Date.parse(
+          `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00+03:00`
+        );
   const targetMs = Date.parse(iso);
   if (Number.isNaN(targetMs)) return false;
-  const diffDays = (targetMs - todayMidnightMs) / (1000 * 60 * 60 * 24);
-  return diffDays >= 0 && diffDays <= 7.999;
+  const diffDays = (targetMs - refMs) / (1000 * 60 * 60 * 24);
+  return diffDays >= -0.25 && diffDays <= 7.999;
+}
+
+/** Sunucu açılış tarihinin geçip geçmediğini döndürür. */
+export function isServerOpened(iso: string, nowMs?: number): boolean {
+  const { year, month, day } = BASE_CALENDAR;
+  const refMs =
+    typeof nowMs === 'number' && Number.isFinite(nowMs)
+      ? nowMs
+      : Date.parse(
+          `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00+03:00`
+        );
+  const targetMs = Date.parse(iso);
+  if (Number.isNaN(targetMs)) return false;
+  return targetMs <= refMs;
 }
 
 export const INITIAL_SERVERS: ServerItem[] = [
@@ -57,6 +75,7 @@ export const INITIAL_SERVERS: ServerItem[] = [
     slug: 'aresmt2',
     name: 'AresMT2',
     tagline: 'Gerçek 2008 ruhu, sıfır pay-to-win, yüksek rekabetli Lonca Turnuvaları.',
+    mobileSupport: true,
     logoUrl: '/logos/servers/aresmt2.svg',
     bannerUrl: '/banners/servers/aresmt2.svg',
     promoVideoTitle: 'AresMT2 1-99 Oldschool Sezon Tanıtım Fragmanı',
@@ -85,6 +104,7 @@ export const INITIAL_SERVERS: ServerItem[] = [
     slug: 'kaos2',
     name: 'Kaos2',
     tagline: 'Sınırsız hasar keyfi, tek tık zindan takip ve dev farm ekonomisi.',
+    mobileSupport: true,
     logoUrl: '/logos/servers/kaos2.svg',
     bannerUrl: '/banners/servers/kaos2.svg',
     promoVideoTitle: 'Kaos2 55-120 Farm & Zindan Sistemleri Tanıtım Videosu',
@@ -169,6 +189,7 @@ export const INITIAL_SERVERS: ServerItem[] = [
     slug: 'destan2',
     name: 'Destan2',
     tagline: '65-250 bol dönüşümlü farm & PvP, bedava nesne market etkinlikleri.',
+    mobileSupport: true,
     logoUrl: '/logos/servers/destan2.svg',
     bannerUrl: '/banners/servers/destan2.svg',
     promoVideoTitle: 'Destan2 65-250 Dönüşümler & Ada Boss Tanıtımı',
@@ -279,6 +300,7 @@ export const INITIAL_SERVERS: ServerItem[] = [
     slug: 'valkyrie2',
     name: 'Valkyrie2',
     tagline: '1. seviyeden 120’ye akıcı farm rotası ve zodyak silah dönüşümleri.',
+    mobileSupport: true,
     logoUrl: '/logos/servers/valkyrie2.svg',
     bannerUrl: '/banners/servers/valkyrie2.svg',
     promoVideoTitle: 'Valkyrie2 1-120 Zodyak & Yohara Sistem Tanıtımı',
@@ -461,6 +483,7 @@ export const INITIAL_SERVERS: ServerItem[] = [
     slug: 'kralmt2',
     name: 'KralMT2',
     tagline: '65-250 ada farmı, bedava EP kuponu düşürmeli bosslar ve hızlı dönüşüm.',
+    mobileSupport: true,
     logoUrl: '/logos/servers/kralmt2.svg',
     bannerUrl: '/banners/servers/kralmt2.svg',
     promoVideoTitle: 'KralMT2 65-250 Boss & Dönüşüm Tanıtım Videosu',
@@ -643,6 +666,7 @@ export const INITIAL_SERVERS: ServerItem[] = [
     slug: 'sultani2',
     name: 'Sultani2',
     tagline: '65-250 bol dönüşümlü zırh-silah setleri ve günlük boss etkinlikleri.',
+    mobileSupport: true,
     logoUrl: '/logos/servers/sultani2.svg',
     bannerUrl: '/banners/servers/sultani2.svg',
     promoVideoTitle: 'Sultani2 65-250 Zırh & Silah Dönüşüm Tanıtımı',

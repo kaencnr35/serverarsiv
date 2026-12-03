@@ -12,6 +12,18 @@ export type UserRole = 'Üye' | 'Lonca Lideri' | 'Sunucu Sahibi' | 'Yönetici';
 
 export type RecruitStatus = 'Alımlar Açık' | 'Seçkin Alım' | 'Alımlar Kapalı';
 
+export type ListingStatus = 'approved' | 'pending' | 'rejected';
+
+export interface SiteNotification {
+  id: string;
+  title: string;
+  message: string;
+  href?: string;
+  badge?: string;
+  active: boolean;
+  createdAt: string;
+}
+
 export interface ServerSystems {
   lycan: boolean;
   simya: boolean;
@@ -78,6 +90,9 @@ export interface ServerItem {
   clicks: number;
   views: number;
   ratingAvg: number;
+  mobileSupport?: boolean;
+  status?: ListingStatus;
+  submittedBy?: string;
   initialReviews?: ServerReview[];
 }
 
@@ -98,6 +113,7 @@ export interface AddServerInput {
   vipTier?: 'EFSANE' | 'ALTIN';
   prizePool?: string;
   expectedOnline?: string;
+  mobileSupport?: boolean;
   features?: string[];
   systems?: ServerSystems;
   discordUrl?: string;
@@ -164,6 +180,8 @@ export interface GuildItem {
   achievements: string[];
   discordUrl: string;
   isFeatured?: boolean;
+  status?: ListingStatus;
+  submittedBy?: string;
 }
 
 export interface AddGuildInput {

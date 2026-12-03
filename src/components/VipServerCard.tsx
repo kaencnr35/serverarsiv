@@ -15,11 +15,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useServers } from '@/context/ServerContext';
-import { formatOpeningDateTr } from '@/data/servers';
+import { formatOpeningDateTr, isServerOpened } from '@/data/servers';
+import { useNowMs } from '@/lib/useIsHydrated';
 import { ServerItem } from '@/types/server';
 import { CountdownTimer } from './CountdownTimer';
 import { EntityLogo } from './EntityLogo';
-import { LevelBadge, TypeBadge, VipBadge } from './ServerBadges';
+import { LevelBadge, MobileBadge, OpenedBadge, TypeBadge, VipBadge } from './ServerBadges';
 import { SmartMediaBanner } from './SmartMediaBanner';
 
 export function VipServerCard({ server }: { server: ServerItem }) {
@@ -31,8 +32,11 @@ export function VipServerCard({ server }: { server: ServerItem }) {
     getEffectiveServerStats,
   } = useServers();
 
+  const nowMs = useNowMs();
+
   const isSaved = Boolean(user?.savedServerSlugs.includes(server.slug));
   const stats = getEffectiveServerStats(server);
+  const opened = isServerOpened(server.openingDate, nowMs);
 
   return (
     <article className="sa-perf-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#dfd2b0] bg-white p-5 shadow-[0_10px_28px_rgba(20,18,14,0.08)] transition-all duration-300 hover:-translate-y-1 hover:border-[#d4a13a] hover:shadow-[0_16px_36px_rgba(212,161,58,0.18)] dark:border-[#3e3729] dark:bg-[#1f2127] dark:shadow-[0_14px_36px_rgba(0,0,0,0.52)] dark:hover:border-[#f4c861]/70 dark:hover:shadow-[0_18px_40px_rgba(212,161,58,0.18)]">
@@ -101,6 +105,8 @@ export function VipServerCard({ server }: { server: ServerItem }) {
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
           <LevelBadge levelRange={server.levelRange} />
           <TypeBadge type={server.type} />
+          {server.mobileSupport && <MobileBadge compact />}
+          {opened && <OpenedBadge compact />}
           {server.expectedOnline && (
             <span className="inline-flex items-center gap-1 rounded-md border border-[#dfd9cc] bg-[#f6f4ef] px-2 py-1 text-[11px] font-semibold text-[#5c5e68] dark:border-[#2f323b] dark:bg-[#15161b] dark:text-zinc-300">
               <Users className="h-3 w-3 text-[#c88a1e] dark:text-[#f4c861]" />

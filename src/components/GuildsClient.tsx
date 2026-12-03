@@ -12,6 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useGuilds } from '@/context/GuildContext';
 import { GUILD_STYLES, KINGDOMS, RECRUIT_STATUSES } from '@/data/guilds';
 import { Kingdom, LevelRange, RecruitStatus } from '@/types/server';
@@ -20,6 +21,18 @@ import { GuildCard } from './GuildCard';
 
 export function GuildsClient() {
   const { guilds, openAddGuildModal } = useGuilds();
+  const { user } = useAuth();
+
+  const approvedGuilds = useMemo(
+    () => guilds.filter((g) => (g.status ?? 'approved') === 'approved'),
+    [guilds]
+  );
+
+  const myPendingGuilds = useMemo(
+    () =>
+      user ? guilds.filter((g) => g.status === 'pending' && g.submittedBy === user.id) : [],
+    [guilds, user]
+  );
 
   const [search, setSearch] = useState('');
   const [selectedKingdom, setSelectedKingdom] = useState<Kingdom | 'ALL'>('ALL');
@@ -28,7 +41,7 @@ export function GuildsClient() {
 
   const filteredGuilds = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return guilds.filter((g) => {
+    return approvedGuilds.filter((g) => {
       if (selectedKingdom !== 'ALL' && g.kingdom !== selectedKingdom) return false;
       if (selectedStyle !== 'ALL' && g.serverStyle !== selectedStyle) return false;
       if (selectedStatus !== 'ALL' && g.recruitStatus !== selectedStatus) return false;
@@ -45,7 +58,7 @@ export function GuildsClient() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [guilds, search, selectedKingdom, selectedStyle, selectedStatus]);
+  }, [approvedGuilds, search, selectedKingdom, selectedStyle, selectedStatus]);
 
   const hasFilters =
     search.trim().length > 0 ||
@@ -97,9 +110,15 @@ export function GuildsClient() {
                 Aktif Lonca
               </div>
               <div className="font-mono text-xl font-bold text-[#9a6712] dark:text-[#f4c861]">
-                {guilds.length} Ekip
+                {approvedGuilds.length} Ekip
               </div>
             </div>
+
+            {myPendingGuilds.length > 0 && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/12 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                {myPendingGuilds.length} lonca ilanınız onay bekliyor
+              </div>
+            )}
 
             <button
               type="button"

@@ -26,12 +26,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useServers } from '@/context/ServerContext';
-import { formatOpeningDateTr } from '@/data/servers';
+import { formatOpeningDateTr, isServerOpened } from '@/data/servers';
+import { useNowMs } from '@/lib/useIsHydrated';
 import { CountdownTimer } from './CountdownTimer';
 import { EntityLogo } from './EntityLogo';
 import { PromoVideoPlayer } from './PromoVideoPlayer';
-import { LevelBadge, TypeBadge, VipBadge } from './ServerBadges';
+import { LevelBadge, MobileBadge, OpenedBadge, TypeBadge, VipBadge } from './ServerBadges';
 import { SmartMediaBanner } from './SmartMediaBanner';
+import { TurnstileWidget } from './TurnstileWidget';
 
 const SYSTEM_LABELS: { key: keyof import('@/types/server').ServerSystems; label: string }[] = [
   { key: 'simya', label: 'Ejderha Taşı Simyası' },
@@ -56,10 +58,13 @@ export function ServerDetailClient({ slug }: { slug: string }) {
     addServerReview,
   } = useServers();
   const { user, isAdmin, toggleSaveServer, openLoginModal } = useAuth();
+  const nowMs = useNowMs();
   const server = servers.find((s) => s.slug === slug);
 
   const [selectedRating, setSelectedRating] = useState(5);
   const [commentText, setCommentText] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
 
   useEffect(() => {
@@ -98,26 +103,32 @@ export function ServerDetailClient({ slug }: { slug: string }) {
   const stats = getEffectiveServerStats(server);
   const reviews = getServerReviews(server.slug);
 
-  const handleReviewSubmit = (e: FormEvent) => {
+  const handleReviewSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmittingReview) return;
     if (!user) {
       openLoginModal();
       return;
     }
-    const res = addServerReview(server.slug, {
-      authorName: user.username,
-      authorRole: user.role,
-      rating: selectedRating,
-      comment: commentText,
-    });
-    if (!res.ok) {
-      setReviewError(res.error ?? 'Yorum kaydedilemedi.');
-      return;
-    }
+    setIsSubmittingReview(true);
     setReviewError('');
-    setCommentText('');
-    setSelectedRating(5);
-    showToast('Değerlendirmeniz ve puanınız yayınlandı!');
+    try {
+      const res = await addServerReview(server.slug, {
+        rating: selectedRating,
+        comment: commentText,
+        turnstileToken,
+      });
+      if (!res.ok) {
+        setReviewError(res.error ?? 'Yorum kaydedilemedi.');
+        return;
+      }
+      setCommentText('');
+      setTurnstileToken('');
+      setSelectedRating(5);
+      showToast('Değerlendirmeniz ve puanınız yayınlandı!');
+    } finally {
+      setIsSubmittingReview(false);
+    }
   };
 
   return (
@@ -150,6 +161,8 @@ export function ServerDetailClient({ slug }: { slug: string }) {
                 {server.isVip && <VipBadge tier={server.vipTier} />}
                 <LevelBadge levelRange={server.levelRange} />
                 <TypeBadge type={server.type} />
+                {server.mobileSupport && <MobileBadge />}
+                {isServerOpened(server.openingDate, nowMs) && <OpenedBadge />}
               </div>
 
               <h1 className="mt-2.5 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[#16181d] sm:text-5xl dark:text-white">
@@ -427,13 +440,16 @@ export function ServerDetailClient({ slug }: { slug: string }) {
                   className="w-full rounded-xl border border-[#d8d1c2] bg-white p-3 text-sm text-[#16181d] focus:border-[#d4a13a] focus:outline-none dark:border-[#343742] dark:bg-[#121316] dark:text-zinc-100"
                 />
 
+                <TurnstileWidget onToken={setTurnstileToken} />
+
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-4 py-2 text-xs font-extrabold text-[#141518] shadow hover:brightness-105"
+                    disabled={isSubmittingReview}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-4 py-2 text-xs font-extrabold text-[#141518] shadow hover:brightness-105 disabled:opacity-60"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>Yorumu Gönder</span>
+                    <span>{isSubmittingReview ? 'Gönderiliyor...' : 'Yorumu Gönder'}</span>
                   </button>
                 </div>
               </form>

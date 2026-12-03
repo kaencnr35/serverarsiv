@@ -8,6 +8,7 @@ import { Footer } from '@/components/Footer';
 import { GuildApplyModal } from '@/components/GuildApplyModal';
 import { Navbar } from '@/components/Navbar';
 import { VideoPreviewModal } from '@/components/VideoPreviewModal';
+import { SITE_NAME, SITE_URL } from '@/config/site';
 import { AuthProvider } from '@/context/AuthContext';
 import { GuildProvider } from '@/context/GuildContext';
 import { ServerProvider } from '@/context/ServerContext';
@@ -33,9 +34,32 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'ServerArşiv | Metin2 PvP Sunucuları, Loncalar ve Oyun Rehberleri',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} | Metin2 PvP Sunucuları, Loncalar ve Oyun Rehberleri`,
+    template: `%s | ${SITE_NAME}`,
+  },
   description:
     'En yeni 1-99, 1-105, 55-120, 65-250 ve 1-120 Metin2 PvP sunucularını keşfet. Lonca tanıtımları, 16×12 lonca logo aracı, canlı geri sayımlar, üyelik sistemi ve kapsamlı Metin2 rehberleri.',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'tr_TR',
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} | Metin2 PvP Sunucuları, Loncalar ve Oyun Rehberleri`,
+    description:
+      'Güncel Metin2 PvP açılış takvimi, mobil uyumlu sunucular, lonca tanıtım merkezi ve oyun rehberleri.',
+    images: [{ url: '/logo.png', width: 512, height: 512, alt: SITE_NAME }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${SITE_NAME} | Metin2 PvP Sunucuları`,
+    description:
+      'Güncel Metin2 PvP sunucuları, canlı geri sayımlar, lonca alımları ve oyun rehberleri.',
+    images: ['/logo.png'],
+  },
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('serverarsiv-theme');var d=document.documentElement;if(t==='light'){d.classList.remove('dark');d.style.colorScheme='light';}else{d.classList.add('dark');d.style.colorScheme='dark';}}catch(e){}})();`;

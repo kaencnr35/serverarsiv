@@ -13,16 +13,15 @@ import {
   LogIn,
   Megaphone,
   Plus,
+  Smartphone,
   Sparkles,
   UserPlus,
 } from 'lucide-react';
 import { COMMUNITY_LINKS } from '@/config/community';
 import { useAuth } from '@/context/AuthContext';
-import { useServers } from '@/context/ServerContext';
+import { useServers, useSiteConfig } from '@/context/ServerContext';
 import { LEVEL_RANGES, SERVER_TYPES } from '@/data/servers';
 import { extractYouTubeVideoId } from '@/lib/security';
-import { contentStore, DEFAULT_CONTENT } from '@/lib/siteContent';
-import { useIsHydrated } from '@/lib/useIsHydrated';
 import {
   DesignAssetMeta,
   LevelRange,
@@ -31,6 +30,7 @@ import {
 } from '@/types/server';
 import { DesignFilesUploader } from './DesignFilesUploader';
 import { DiscordIcon } from './SocialIcons';
+import { TurnstileWidget } from './TurnstileWidget';
 
 const PROMO_SLOTS = [
   {
@@ -165,9 +165,7 @@ export function AddServerForm({
 }: AddServerFormProps) {
   const { addServer } = useServers();
   const { user, isAdmin, openLoginModal, openRegisterModal } = useAuth();
-  const rawContent = contentStore.useStore();
-  const isHydrated = useIsHydrated();
-  const content = isHydrated ? rawContent : DEFAULT_CONTENT;
+  const content = useSiteConfig();
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
 
   const pathname = usePathname();
@@ -206,15 +204,18 @@ export function AddServerForm({
 
   const [publishAsVip, setPublishAsVip] = useState(false);
   const [vipTier, setVipTier] = useState<'ALTIN' | 'EFSANE'>('ALTIN');
+  const [mobileSupport, setMobileSupport] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const toggleSystem = (key: keyof ServerSystems) => {
     setSystems((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || isSubmitting) return;
 
     if (!name.trim()) {
       setError('Lütfen sunucu adını girin.');
@@ -240,49 +241,64 @@ export function AddServerForm({
       .filter(Boolean)
       .slice(0, 6);
 
-    addServer({
-      name,
-      tagline,
-      description: description.trim() || undefined,
-      logoUrl: logoUrl || undefined,
-      bannerUrl: bannerUrl || undefined,
-      bannerIsVideo,
-      promoVideoUrl: promoVideoUrl.trim() || undefined,
-      designAssets: designAssets.length > 0 ? designAssets : undefined,
-      levelRange,
-      type,
-      openingDate: openingIso,
-      isVip: isAdmin && publishAsVip,
-      vipTier: isAdmin && publishAsVip ? vipTier : undefined,
-      prizePool,
-      expectedOnline: expectedOnline.trim() || undefined,
-      features: parsedFeatures.length > 0 ? parsedFeatures : undefined,
-      systems,
-      discordUrl,
-      websiteUrl,
-    });
-
-    setName('');
-    setTagline('');
-    setDescription('');
-    setFeaturesText('');
-    setPrizePool('');
-    setExpectedOnline('');
-    setWebsiteUrl('');
-    setDiscordUrl('');
-    setPromoVideoUrl('');
-    setLogoUrl('');
-    setLogoFileName('');
-    setBannerUrl('');
-    setBannerIsVideo(false);
-    setBannerInfo('');
-    setDesignAssets([]);
-    setPublishAsVip(false);
+    setIsSubmitting(true);
     setError('');
+    try {
+      const res = await addServer({
+        name,
+        tagline,
+        description: description.trim() || undefined,
+        logoUrl: logoUrl || undefined,
+        bannerUrl: bannerUrl || undefined,
+        bannerIsVideo,
+        promoVideoUrl: promoVideoUrl.trim() || undefined,
+        designAssets: designAssets.length > 0 ? designAssets : undefined,
+        levelRange,
+        type,
+        openingDate: openingIso,
+        isVip: isAdmin && publishAsVip,
+        vipTier: isAdmin && publishAsVip ? vipTier : undefined,
+        mobileSupport,
+        prizePool,
+        expectedOnline: expectedOnline.trim() || undefined,
+        features: parsedFeatures.length > 0 ? parsedFeatures : undefined,
+        systems,
+        discordUrl,
+        websiteUrl,
+        turnstileToken,
+      });
 
-    onSuccess?.();
-    if (pathname !== '/') {
-      router.push('/');
+      if (!res.ok) {
+        setError(res.error ?? 'Sunucu ilanı kaydedilemedi.');
+        return;
+      }
+
+      setName('');
+      setTagline('');
+      setDescription('');
+      setFeaturesText('');
+      setPrizePool('');
+      setExpectedOnline('');
+      setWebsiteUrl('');
+      setDiscordUrl('');
+      setPromoVideoUrl('');
+      setLogoUrl('');
+      setLogoFileName('');
+      setBannerUrl('');
+      setBannerIsVideo(false);
+      setBannerInfo('');
+      setDesignAssets([]);
+      setMobileSupport(false);
+      setPublishAsVip(false);
+      setTurnstileToken('');
+      setError('');
+
+      onSuccess?.();
+      if (pathname !== '/') {
+        router.push('/');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -545,7 +561,7 @@ export function AddServerForm({
 
         <div>
           <div className="mb-2 text-xs font-bold text-[#23252b] dark:text-zinc-200">
-            Aktif Oyun Sistemleri
+            Aktif Oyun Sistemleri &amp; Platform
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {SYSTEM_TOGGLES.map(({ key, label }) => (
@@ -566,6 +582,22 @@ export function AddServerForm({
                 <span>{label}</span>
               </label>
             ))}
+            <label
+              className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors sm:col-span-3 ${
+                mobileSupport
+                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:border-sky-400/50 dark:text-sky-300'
+                  : 'border-[#d8d1c2] bg-[#f6f4ef] text-[#5c5e68] dark:border-[#343742] dark:bg-[#15161b] dark:text-zinc-300'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={mobileSupport}
+                onChange={(e) => setMobileSupport(e.target.checked)}
+                className="h-3.5 w-3.5 accent-sky-600"
+              />
+              <Smartphone className="h-3.5 w-3.5 shrink-0" />
+              <span>Mobil Uyumlu (Android / iOS İstemci Desteği Var)</span>
+            </label>
           </div>
         </div>
 
@@ -652,6 +684,14 @@ export function AddServerForm({
       {/* 5. Öne Çıkarma & VIP Reklam Alanları (Discord) */}
       <PromoShowcaseGrid discordHref={discordHref} />
 
+      {!isAdmin && (
+        <div className="rounded-xl border border-[#d4a13a]/35 bg-[#d4a13a]/10 px-4 py-2.5 text-xs font-semibold text-[#9a6712] dark:border-[#f4c861]/30 dark:bg-[#d4a13a]/12 dark:text-[#f4c861]">
+          Standart ilanlar spam ve güvenlik kontrolü amacıyla yönetici onayından sonra canlı takvimde yayınlanır.
+        </div>
+      )}
+
+      <TurnstileWidget onToken={setTurnstileToken} />
+
       <div className="flex items-center justify-end gap-2.5 border-t border-[#ece8df] pt-4 dark:border-[#2f323b]">
         {onCancel && (
           <button
@@ -664,10 +704,17 @@ export function AddServerForm({
         )}
         <button
           type="submit"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-5 py-2.5 text-xs font-extrabold text-[#141518] shadow-[0_4px_16px_rgba(212,161,58,0.3)] hover:brightness-105 sm:text-sm"
+          disabled={isSubmitting}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-5 py-2.5 text-xs font-extrabold text-[#141518] shadow-[0_4px_16px_rgba(212,161,58,0.3)] hover:brightness-105 disabled:opacity-60 sm:text-sm"
         >
           <Plus className="h-4 w-4 stroke-[2.5]" />
-          <span>{isAdmin && publishAsVip ? 'VIP Sunucuyu Yayınla' : 'Ücretsiz İlanı Yayınla'}</span>
+          <span>
+            {isSubmitting
+              ? 'Gönderiliyor...'
+              : isAdmin && publishAsVip
+                ? 'VIP Sunucuyu Yayınla'
+                : 'Ücretsiz İlanı Gönder'}
+          </span>
         </button>
       </div>
     </form>

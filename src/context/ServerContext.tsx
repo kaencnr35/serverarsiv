@@ -7,31 +7,25 @@ import React, {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from 'react';
+import { INITIAL_GUILDS } from '@/data/guilds';
 import { INITIAL_SERVERS } from '@/data/servers';
 import {
-  contentStore,
-  resolveServers,
-  sanitizeServerPatch,
+  DEFAULT_NOTIFICATIONS,
+  DEFAULT_SETTINGS,
+  DEFAULT_STATS,
+  SiteSettings,
+  SiteStat,
 } from '@/lib/siteContent';
-import {
-  isSafeBannerUrl,
-  isSafeLogoUrl,
-  normalizePromoVideoUrl,
-  sanitizeExternalUrl,
-  sanitizeText,
-} from '@/lib/security';
 import { useIsHydrated } from '@/lib/useIsHydrated';
 import {
   AddServerInput,
-  DesignAssetMeta,
+  GuildItem,
   ServerItem,
   ServerReview,
-  UserRole,
+  SiteNotification,
+  UserAccount,
 } from '@/types/server';
-
-const INTERACTIONS_STORAGE_KEY = 'serverarsiv-interactions-v1';
 
 export interface ActivePromoVideo {
   title: string;
@@ -40,154 +34,6 @@ export interface ActivePromoVideo {
   logoUrl?: string;
   kind: 'server' | 'guild';
   entityName: string;
-}
-
-interface InteractionsStoreState {
-  likedServerSlugs: string[];
-  clickIncrements: Record<string, number>;
-  viewIncrements: Record<string, number>;
-  reviewsBySlug: Record<string, ServerReview[]>;
-}
-
-const SERVER_INTERACTIONS_SNAPSHOT: InteractionsStoreState = {
-  likedServerSlugs: [],
-  clickIncrements: {},
-  viewIncrements: {},
-  reviewsBySlug: {},
-};
-
-let cachedInteractionsRaw: string | null | undefined = undefined;
-let cachedInteractionsSnapshot: InteractionsStoreState = SERVER_INTERACTIONS_SNAPSHOT;
-const interactionListeners = new Set<() => void>();
-
-function normalizeCountMap(raw: unknown): Record<string, number> {
-  if (!raw || typeof raw !== 'object') return {};
-  const result: Record<string, number> = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const cleanKey = sanitizeText(k, 64);
-    if (!cleanKey) continue;
-    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-      result[cleanKey] = Math.floor(v);
-    }
-  }
-  return result;
-}
-
-function normalizeReviewsMap(raw: unknown): Record<string, ServerReview[]> {
-  if (!raw || typeof raw !== 'object') return {};
-  const result: Record<string, ServerReview[]> = {};
-  for (const [slug, arr] of Object.entries(raw as Record<string, unknown>)) {
-    const cleanSlug = sanitizeText(slug, 64);
-    if (!cleanSlug || !Array.isArray(arr)) continue;
-    const validReviews: ServerReview[] = [];
-    for (const item of arr) {
-      if (!item || typeof item !== 'object') continue;
-      const obj = item as Partial<ServerReview>;
-      if (typeof obj.comment !== 'string' || !obj.comment.trim()) continue;
-      validReviews.push({
-        id: sanitizeText(typeof obj.id === 'string' ? obj.id : `rev-${Date.now()}`, 48),
-        serverSlug: cleanSlug,
-        authorName: sanitizeText(typeof obj.authorName === 'string' ? obj.authorName : 'Oyuncu', 32),
-        authorRole: obj.authorRole ?? 'Üye',
-        rating: Math.max(1, Math.min(5, Number(obj.rating) || 5)),
-        comment: sanitizeText(obj.comment, 400),
-        createdAt: sanitizeText(typeof obj.createdAt === 'string' ? obj.createdAt : '03 Aralık 2026', 40),
-      });
-    }
-    if (validReviews.length > 0) {
-      result[cleanSlug] = validReviews;
-    }
-  }
-  return result;
-}
-
-function parseInteractionsRaw(raw: string | null): InteractionsStoreState {
-  if (!raw) return SERVER_INTERACTIONS_SNAPSHOT;
-  try {
-    const parsed = JSON.parse(raw) as Partial<InteractionsStoreState>;
-    const likedServerSlugs = Array.isArray(parsed.likedServerSlugs)
-      ? parsed.likedServerSlugs
-          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-          .map((s) => sanitizeText(s, 64))
-      : [];
-    return {
-      likedServerSlugs,
-      clickIncrements: normalizeCountMap(parsed.clickIncrements),
-      viewIncrements: normalizeCountMap(parsed.viewIncrements),
-      reviewsBySlug: normalizeReviewsMap(parsed.reviewsBySlug),
-    };
-  } catch {
-    return SERVER_INTERACTIONS_SNAPSHOT;
-  }
-}
-
-let interactionsHydrated = false;
-
-function readClientInteractionsSnapshot(): InteractionsStoreState {
-  if (typeof window === 'undefined') return SERVER_INTERACTIONS_SNAPSHOT;
-  try {
-    const raw = window.localStorage.getItem(INTERACTIONS_STORAGE_KEY);
-    if (raw === cachedInteractionsRaw) {
-      return cachedInteractionsSnapshot;
-    }
-    cachedInteractionsRaw = raw;
-    cachedInteractionsSnapshot = parseInteractionsRaw(raw);
-    return cachedInteractionsSnapshot;
-  } catch {
-    return SERVER_INTERACTIONS_SNAPSHOT;
-  }
-}
-
-function getInteractionsSnapshot(): InteractionsStoreState {
-  if (typeof window === 'undefined' || !interactionsHydrated) return SERVER_INTERACTIONS_SNAPSHOT;
-  return readClientInteractionsSnapshot();
-}
-
-function getServerInteractionsSnapshot(): InteractionsStoreState {
-  return SERVER_INTERACTIONS_SNAPSHOT;
-}
-
-function subscribeInteractions(callback: () => void): () => void {
-  interactionListeners.add(callback);
-  if (typeof window === 'undefined') {
-    return () => {
-      interactionListeners.delete(callback);
-    };
-  }
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === INTERACTIONS_STORAGE_KEY) {
-      cachedInteractionsRaw = undefined;
-      callback();
-    }
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    interactionListeners.delete(callback);
-    window.removeEventListener('storage', onStorage);
-  };
-}
-
-function persistInteractions(next: InteractionsStoreState) {
-  const serialized = JSON.stringify(next);
-  cachedInteractionsRaw = serialized;
-  cachedInteractionsSnapshot = next;
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(INTERACTIONS_STORAGE_KEY, serialized);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-  interactionListeners.forEach((fn) => fn());
-}
-
-function formatDateTr(): string {
-  return new Intl.DateTimeFormat('tr-TR', {
-    timeZone: 'Europe/Istanbul',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  }).format(Date.now());
 }
 
 export interface EffectiveServerStats {
@@ -199,8 +45,45 @@ export interface EffectiveServerStats {
   isLiked: boolean;
 }
 
+export interface SiteConfigState {
+  statsTitle: string;
+  stats: SiteStat[];
+  settings: SiteSettings;
+  notifications: SiteNotification[];
+  memberCount: number;
+}
+
+interface BootstrapState {
+  servers: ServerItem[];
+  guilds: GuildItem[];
+  likedServerSlugs: string[];
+  reviewsBySlug: Record<string, ServerReview[]>;
+  notifications: SiteNotification[];
+  statsTitle: string;
+  stats: SiteStat[];
+  settings: SiteSettings;
+  memberCount: number;
+  accounts: UserAccount[];
+}
+
+const DEFAULT_BOOTSTRAP: BootstrapState = {
+  servers: INITIAL_SERVERS,
+  guilds: INITIAL_GUILDS,
+  likedServerSlugs: [],
+  reviewsBySlug: {},
+  notifications: DEFAULT_NOTIFICATIONS,
+  statsTitle: 'İstatistikler',
+  stats: DEFAULT_STATS,
+  settings: DEFAULT_SETTINGS,
+  memberCount: 0,
+  accounts: [],
+};
+
 interface ServerContextValue {
   servers: ServerItem[];
+  guilds: GuildItem[];
+  accounts: UserAccount[];
+  siteConfig: SiteConfigState;
   isAddModalOpen: boolean;
   toastMessage: string | null;
   activeVideo: ActivePromoVideo | null;
@@ -208,6 +91,7 @@ interface ServerContextValue {
   totalLikesCount: number;
   totalReviewsCount: number;
   allReviews: ServerReview[];
+  refreshBootstrap: () => Promise<void>;
   openAddModal: () => void;
   closeAddModal: () => void;
   openVideoModal: (video: ActivePromoVideo) => void;
@@ -220,79 +104,93 @@ interface ServerContextValue {
   getEffectiveServerStats: (server: ServerItem) => EffectiveServerStats;
   addServerReview: (
     slug: string,
-    payload: { authorName: string; authorRole: UserRole; rating: number; comment: string }
-  ) => { ok: boolean; error?: string };
-  adminDeleteReview: (slug: string, reviewId: string) => void;
-  adminResetAllInteractions: () => void;
-  addServer: (input: AddServerInput) => ServerItem;
-  updateServer: (slug: string, patch: Partial<ServerItem>) => void;
-  removeServer: (slug: string) => void;
+    payload: { rating: number; comment: string; turnstileToken?: string }
+  ) => Promise<{ ok: boolean; error?: string }>;
+  adminDeleteReview: (slug: string, reviewId: string) => Promise<void>;
+  adminResetAllInteractions: () => Promise<void>;
+  addServer: (
+    input: AddServerInput & { turnstileToken?: string }
+  ) => Promise<{ ok: boolean; server?: ServerItem; error?: string }>;
+  updateServer: (slug: string, patch: Partial<ServerItem>) => Promise<void>;
+  removeServer: (slug: string) => Promise<void>;
+  saveAdminConfig: (patch: {
+    statsTitle?: string;
+    stats?: SiteStat[];
+    settings?: SiteSettings;
+    notifications?: SiteNotification[];
+  }) => Promise<boolean>;
   showToast: (message: string) => void;
   clearToast: () => void;
 }
 
 const ServerContext = createContext<ServerContextValue | undefined>(undefined);
 
-function slugifyName(value: string): string {
-  const trMap: Record<string, string> = {
-    ç: 'c',
-    Ç: 'c',
-    ğ: 'g',
-    Ğ: 'g',
-    ı: 'i',
-    İ: 'i',
-    ö: 'o',
-    Ö: 'o',
-    ş: 's',
-    Ş: 's',
-    ü: 'u',
-    Ü: 'u',
-  };
-
-  const replaced = value
-    .split('')
-    .map((ch) => trMap[ch] ?? ch)
-    .join('')
-    .toLowerCase();
-
-  const cleaned = replaced
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-  return cleaned || 'yeni-sunucu';
-}
-
-function sanitizeDesignAssets(assets?: DesignAssetMeta[]): DesignAssetMeta[] | undefined {
-  if (!Array.isArray(assets) || assets.length === 0) return undefined;
-  const cleaned = assets.map((asset) => ({
-    id: sanitizeText(asset.id, 48) || `asset-${Date.now()}`,
-    name: sanitizeText(asset.name, 96) || 'tasarim-dosyasi',
-    sizeBytes: Math.max(0, Number(asset.sizeBytes) || 0),
-    mimeType: sanitizeText(asset.mimeType, 80) || 'application/octet-stream',
-    category: asset.category,
-  }));
-  return cleaned.length > 0 ? cleaned : undefined;
-}
-
 export function ServerProvider({ children }: { children: React.ReactNode }) {
-  const content = contentStore.useStore();
-  const servers = useMemo(() => resolveServers(content), [content]);
+  const [bootstrap, setBootstrap] = useState<BootstrapState>(DEFAULT_BOOTSTRAP);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [activeVideo, setActiveVideo] = useState<ActivePromoVideo | null>(null);
   const [pauseAnimations, setPauseAnimations] = useState(false);
 
-  const interactions = useSyncExternalStore(
-    subscribeInteractions,
-    getInteractionsSnapshot,
-    getServerInteractionsSnapshot
-  );
+  const refreshBootstrap = useCallback(async () => {
+    try {
+      const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as Partial<BootstrapState>;
+      setBootstrap((prev) => ({
+        ...prev,
+        ...data,
+        servers: Array.isArray(data.servers) ? data.servers : prev.servers,
+        guilds: Array.isArray(data.guilds) ? data.guilds : prev.guilds,
+        likedServerSlugs: Array.isArray(data.likedServerSlugs)
+          ? data.likedServerSlugs
+          : prev.likedServerSlugs,
+        reviewsBySlug: data.reviewsBySlug ?? prev.reviewsBySlug,
+        notifications: Array.isArray(data.notifications)
+          ? data.notifications
+          : prev.notifications,
+        statsTitle: data.statsTitle ?? prev.statsTitle,
+        stats: Array.isArray(data.stats) ? data.stats : prev.stats,
+        settings: data.settings ?? prev.settings,
+        memberCount: typeof data.memberCount === 'number' ? data.memberCount : prev.memberCount,
+        accounts: Array.isArray(data.accounts) ? data.accounts : prev.accounts,
+      }));
+    } catch {
+      // Ağ hatasında mevcut görünümü koru
+    }
+  }, []);
 
   useEffect(() => {
-    if (!interactionsHydrated) {
-      interactionsHydrated = true;
-      interactionListeners.forEach((fn) => fn());
-    }
+    let active = true;
+    fetch('/api/bootstrap', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Partial<BootstrapState> | null) => {
+        if (!active || !data) return;
+        setBootstrap((prev) => ({
+          ...prev,
+          ...data,
+          servers: Array.isArray(data.servers) ? data.servers : prev.servers,
+          guilds: Array.isArray(data.guilds) ? data.guilds : prev.guilds,
+          likedServerSlugs: Array.isArray(data.likedServerSlugs)
+            ? data.likedServerSlugs
+            : prev.likedServerSlugs,
+          reviewsBySlug: data.reviewsBySlug ?? prev.reviewsBySlug,
+          notifications: Array.isArray(data.notifications)
+            ? data.notifications
+            : prev.notifications,
+          statsTitle: data.statsTitle ?? prev.statsTitle,
+          stats: Array.isArray(data.stats) ? data.stats : prev.stats,
+          settings: data.settings ?? prev.settings,
+          memberCount: typeof data.memberCount === 'number' ? data.memberCount : prev.memberCount,
+          accounts: Array.isArray(data.accounts) ? data.accounts : prev.accounts,
+        }));
+      })
+      .catch(() => {
+        // Ağ hatasında mevcut görünümü koru
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const openAddModal = useCallback(() => setIsAddModalOpen(true), []);
@@ -318,318 +216,275 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const toggleLikeServer = useCallback((slug: string): boolean => {
-    const cleanSlug = sanitizeText(slug, 64);
-    if (!cleanSlug) return false;
-    const current = getInteractionsSnapshot();
-    const exists = current.likedServerSlugs.includes(cleanSlug);
-    const likedServerSlugs = exists
-      ? current.likedServerSlugs.filter((s) => s !== cleanSlug)
-      : [cleanSlug, ...current.likedServerSlugs];
-    persistInteractions({ ...current, likedServerSlugs });
-    return !exists;
-  }, []);
+  const toggleLikeServer = useCallback(
+    (slug: string): boolean => {
+      const wasLiked = bootstrap.likedServerSlugs.includes(slug);
+      const nextLiked = !wasLiked;
+
+      setBootstrap((prev) => ({
+        ...prev,
+        likedServerSlugs: nextLiked
+          ? [slug, ...prev.likedServerSlugs]
+          : prev.likedServerSlugs.filter((s) => s !== slug),
+        servers: prev.servers.map((s) =>
+          s.slug === slug ? { ...s, likes: Math.max(0, s.likes + (nextLiked ? 1 : -1)) } : s
+        ),
+      }));
+
+      void fetch(`/api/servers/${encodeURIComponent(slug)}/like`, { method: 'POST' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { likes?: number; isLiked?: boolean } | null) => {
+          if (!data || typeof data.likes !== 'number') return;
+          setBootstrap((prev) => ({
+            ...prev,
+            likedServerSlugs: data.isLiked
+              ? Array.from(new Set([slug, ...prev.likedServerSlugs]))
+              : prev.likedServerSlugs.filter((s) => s !== slug),
+            servers: prev.servers.map((s) =>
+              s.slug === slug ? { ...s, likes: data.likes as number } : s
+            ),
+          }));
+        })
+        .catch(() => undefined);
+
+      return nextLiked;
+    },
+    [bootstrap.likedServerSlugs]
+  );
 
   const recordServerClick = useCallback((slug: string) => {
-    const cleanSlug = sanitizeText(slug, 64);
-    if (!cleanSlug) return;
-    const current = getInteractionsSnapshot();
-    persistInteractions({
-      ...current,
-      clickIncrements: {
-        ...current.clickIncrements,
-        [cleanSlug]: (current.clickIncrements[cleanSlug] ?? 0) + 1,
-      },
-    });
+    setBootstrap((prev) => ({
+      ...prev,
+      servers: prev.servers.map((s) => (s.slug === slug ? { ...s, clicks: s.clicks + 1 } : s)),
+    }));
+    void fetch(`/api/servers/${encodeURIComponent(slug)}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'click' }),
+    }).catch(() => undefined);
   }, []);
 
   const recordServerView = useCallback((slug: string) => {
-    const cleanSlug = sanitizeText(slug, 64);
-    if (!cleanSlug) return;
-    const current = getInteractionsSnapshot();
-    persistInteractions({
-      ...current,
-      viewIncrements: {
-        ...current.viewIncrements,
-        [cleanSlug]: (current.viewIncrements[cleanSlug] ?? 0) + 1,
-      },
-    });
+    setBootstrap((prev) => ({
+      ...prev,
+      servers: prev.servers.map((s) => (s.slug === slug ? { ...s, views: s.views + 1 } : s)),
+    }));
+    void fetch(`/api/servers/${encodeURIComponent(slug)}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'view' }),
+    }).catch(() => undefined);
   }, []);
 
   const getServerReviews = useCallback(
-    (slug: string): ServerReview[] => {
-      const srv = servers.find((s) => s.slug === slug);
-      const userReviews = interactions.reviewsBySlug[slug] ?? [];
-      const baseReviews = srv?.initialReviews ?? [];
-      return [...userReviews, ...baseReviews];
-    },
-    [servers, interactions.reviewsBySlug]
+    (slug: string): ServerReview[] => bootstrap.reviewsBySlug[slug] ?? [],
+    [bootstrap.reviewsBySlug]
   );
 
   const getEffectiveServerStats = useCallback(
     (server: ServerItem): EffectiveServerStats => {
-      const isLiked = interactions.likedServerSlugs.includes(server.slug);
-      const userReviews = interactions.reviewsBySlug[server.slug] ?? [];
-      const baseReviews = server.initialReviews ?? [];
-      const allReviews = [...userReviews, ...baseReviews];
-
-      let ratingAvg = server.ratingAvg;
-      if (userReviews.length > 0) {
-        const userSum = userReviews.reduce((sum, r) => sum + r.rating, 0);
-        if (baseReviews.length === 0 && server.ratingAvg === 0) {
-          ratingAvg = Number((userSum / userReviews.length).toFixed(1));
-        } else {
-          const weightedBaseCount = Math.max(1, baseReviews.length);
-          ratingAvg = Number(
-            (
-              (server.ratingAvg * weightedBaseCount + userSum) /
-              (weightedBaseCount + userReviews.length)
-            ).toFixed(1)
-          );
-        }
-      }
-
+      const isLiked = bootstrap.likedServerSlugs.includes(server.slug);
+      const reviews = bootstrap.reviewsBySlug[server.slug] ?? [];
       return {
-        likes: server.likes + (isLiked ? 1 : 0),
-        clicks: server.clicks + (interactions.clickIncrements[server.slug] ?? 0),
-        views: server.views + (interactions.viewIncrements[server.slug] ?? 0),
-        ratingAvg,
-        reviewCount: allReviews.length,
+        likes: server.likes,
+        clicks: server.clicks,
+        views: server.views,
+        ratingAvg: server.ratingAvg,
+        reviewCount: reviews.length,
         isLiked,
       };
     },
-    [interactions]
+    [bootstrap.likedServerSlugs, bootstrap.reviewsBySlug]
   );
 
   const addServerReview = useCallback(
-    (
+    async (
       slug: string,
-      payload: { authorName: string; authorRole: UserRole; rating: number; comment: string }
-    ): { ok: boolean; error?: string } => {
-      const cleanComment = sanitizeText(payload.comment, 400);
-      if (cleanComment.length < 5) {
-        return { ok: false, error: 'Lütfen en az 5 karakterlik bir değerlendirme yazın.' };
+      payload: { rating: number; comment: string; turnstileToken?: string }
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/servers/${encodeURIComponent(slug)}/reviews`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          review?: ServerReview;
+          ratingAvg?: number;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.review) {
+          return { ok: false, error: data.error ?? 'Yorum kaydedilemedi.' };
+        }
+        setBootstrap((prev) => ({
+          ...prev,
+          reviewsBySlug: {
+            ...prev.reviewsBySlug,
+            [slug]: [data.review as ServerReview, ...(prev.reviewsBySlug[slug] ?? [])],
+          },
+          servers: prev.servers.map((s) =>
+            s.slug === slug && typeof data.ratingAvg === 'number'
+              ? { ...s, ratingAvg: data.ratingAvg }
+              : s
+          ),
+        }));
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
       }
-      const rating = Math.max(1, Math.min(5, Math.round(payload.rating) || 5));
-      const cleanSlug = sanitizeText(slug, 64);
-
-      const newReview: ServerReview = {
-        id: `rev-${Date.now()}`,
-        serverSlug: cleanSlug,
-        authorName: sanitizeText(payload.authorName, 32) || 'Oyuncu',
-        authorRole: payload.authorRole,
-        rating,
-        comment: cleanComment,
-        createdAt: formatDateTr(),
-      };
-
-      const current = getInteractionsSnapshot();
-      const existing = current.reviewsBySlug[cleanSlug] ?? [];
-      persistInteractions({
-        ...current,
-        reviewsBySlug: {
-          ...current.reviewsBySlug,
-          [cleanSlug]: [newReview, ...existing],
-        },
-      });
-      return { ok: true };
     },
     []
   );
+
+  const adminDeleteReview = useCallback(
+    async (slug: string, reviewId: string) => {
+      const res = await fetch(`/api/admin/reviews/${encodeURIComponent(reviewId)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        await refreshBootstrap();
+      } else {
+        setBootstrap((prev) => ({
+          ...prev,
+          reviewsBySlug: {
+            ...prev.reviewsBySlug,
+            [slug]: (prev.reviewsBySlug[slug] ?? []).filter((r) => r.id !== reviewId),
+          },
+        }));
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminResetAllInteractions = useCallback(async () => {
+    const res = await fetch('/api/admin/reset-stats', { method: 'POST' });
+    if (res.ok) {
+      await refreshBootstrap();
+    }
+  }, [refreshBootstrap]);
 
   const { totalLikesCount, totalReviewsCount, allReviews } = useMemo(() => {
     let likesSum = 0;
     let reviewsSum = 0;
     const collected: ServerReview[] = [];
-    for (const s of servers) {
-      const isLiked = interactions.likedServerSlugs.includes(s.slug);
-      likesSum += s.likes + (isLiked ? 1 : 0);
-      const userRevs = interactions.reviewsBySlug[s.slug] ?? [];
-      const baseRevs = s.initialReviews ?? [];
-      reviewsSum += baseRevs.length + userRevs.length;
-      collected.push(...userRevs, ...baseRevs);
+    for (const s of bootstrap.servers) {
+      if ((s.status ?? 'approved') === 'approved') {
+        likesSum += s.likes;
+      }
+      const revs = bootstrap.reviewsBySlug[s.slug] ?? [];
+      reviewsSum += revs.length;
+      collected.push(...revs);
     }
     return { totalLikesCount: likesSum, totalReviewsCount: reviewsSum, allReviews: collected };
-  }, [servers, interactions.likedServerSlugs, interactions.reviewsBySlug]);
-
-  const adminDeleteReview = useCallback((slug: string, reviewId: string) => {
-    const cleanSlug = sanitizeText(slug, 64);
-    const current = getInteractionsSnapshot();
-    const existing = current.reviewsBySlug[cleanSlug] ?? [];
-    const filtered = existing.filter((r) => r.id !== reviewId);
-    const nextReviews = { ...current.reviewsBySlug };
-    if (filtered.length > 0) {
-      nextReviews[cleanSlug] = filtered;
-    } else {
-      delete nextReviews[cleanSlug];
-    }
-    persistInteractions({
-      ...current,
-      reviewsBySlug: nextReviews,
-    });
-  }, []);
-
-  const adminResetAllInteractions = useCallback(() => {
-    persistInteractions(SERVER_INTERACTIONS_SNAPSHOT);
-    const current = contentStore.read();
-    const zeroStats = { likes: 0, clicks: 0, views: 0, ratingAvg: 0 };
-    const nextOverrides: Record<string, Partial<ServerItem>> = {};
-    for (const [slug, patch] of Object.entries(current.serverOverrides)) {
-      nextOverrides[slug] = { ...patch, ...zeroStats };
-    }
-    const nextAdded = current.addedServers.map((s) => ({ ...s, ...zeroStats }));
-    contentStore.write({
-      ...current,
-      addedServers: nextAdded,
-      serverOverrides: nextOverrides,
-    });
-  }, []);
+  }, [bootstrap.servers, bootstrap.reviewsBySlug]);
 
   const addServer = useCallback(
-    (input: AddServerInput): ServerItem => {
-      const cleanName = sanitizeText(input.name, 48) || 'Yeni Sunucu';
-      const cleanTagline = sanitizeText(input.tagline, 120) || 'Özel PvP Dünyası';
-      const cleanDescription = input.description
-        ? sanitizeText(input.description, 600)
-        : '';
-      const cleanPrizePool = input.prizePool ? sanitizeText(input.prizePool, 40) : '';
-      const cleanExpectedOnline = input.expectedOnline
-        ? sanitizeText(input.expectedOnline, 40)
-        : '';
-      const cleanLogoUrl = isSafeLogoUrl(input.logoUrl)
-        ? (input.logoUrl as string)
-        : '/logos/servers/default-server.svg';
-      const cleanBannerUrl = isSafeBannerUrl(input.bannerUrl)
-        ? (input.bannerUrl as string)
-        : '/banners/servers/default-banner.svg';
-      const cleanPromoVideoUrl = input.promoVideoUrl
-        ? normalizePromoVideoUrl(input.promoVideoUrl)
-        : '';
-      const cleanDesignAssets = sanitizeDesignAssets(input.designAssets);
-      const cleanFeatures = Array.isArray(input.features)
-        ? input.features
-            .map((f) => sanitizeText(f, 48))
-            .filter(Boolean)
-            .slice(0, 6)
-        : [];
-
-      const baseSlug = slugifyName(cleanName);
-      const uniqueSuffix = Math.floor(100 + Math.random() * 900);
-      const exists = servers.some((s) => s.slug === baseSlug);
-      const slug = exists ? `${baseSlug}-${uniqueSuffix}` : baseSlug;
-
-      const isFarmOrHigh =
-        input.levelRange === '55-120' ||
-        input.levelRange === '1-120' ||
-        input.levelRange === '65-250';
-      const isWslik = input.type === "WS'lik";
-
-      const newServer: ServerItem = {
-        id: `srv-${slug}-${Date.now()}`,
-        slug,
-        name: cleanName,
-        tagline: cleanTagline,
-        logoUrl: cleanLogoUrl,
-        bannerUrl: cleanBannerUrl,
-        bannerIsVideo: Boolean(input.bannerIsVideo),
-        promoVideoUrl: cleanPromoVideoUrl || undefined,
-        promoVideoTitle: cleanPromoVideoUrl
-          ? sanitizeText(input.promoVideoTitle ?? `${cleanName} Resmi Tanıtım Videosu`, 96)
-          : undefined,
-        designAssets: cleanDesignAssets,
-        levelRange: input.levelRange,
-        type: input.type,
-        openingDate: input.openingDate,
-        isVip: input.isVip,
-        vipTier: input.isVip ? (input.vipTier ?? 'ALTIN') : undefined,
-        prizePool: cleanPrizePool || undefined,
-        expectedOnline: cleanExpectedOnline,
-        features:
-          cleanFeatures.length > 0
-            ? cleanFeatures
-            : [
-                `${input.levelRange} Dengeli Yapı`,
-                `${input.type} Odaklı`,
-                input.isVip ? 'VIP Tanıtım' : 'Yeni Açılış',
-              ],
-        systems: input.systems
-          ? {
-              lycan: Boolean(input.systems.lycan),
-              simya: Boolean(input.systems.simya),
-              kusak: Boolean(input.systems.kusak),
-              offlineShop: Boolean(input.systems.offlineShop),
-              otoAv: Boolean(input.systems.otoAv),
-              kemer: Boolean(input.systems.kemer),
-            }
-          : {
-              lycan: input.levelRange === '55-120' || input.levelRange === '1-120',
-              simya: isFarmOrHigh && input.levelRange !== '65-250',
-              kusak: input.levelRange !== '1-99',
-              offlineShop: !isWslik,
-              otoAv: input.type === 'Farm',
-              kemer: input.levelRange !== '1-99',
-            },
-        description:
-          cleanDescription ||
-          `${cleanName}, ${input.levelRange} seviye aralığında ${input.type} oyun yapısıyla oyuncularla buluşmaya hazırlanıyor. ${cleanTagline}`,
-        discordUrl: sanitizeExternalUrl(input.discordUrl ?? '', ''),
-        websiteUrl: sanitizeExternalUrl(input.websiteUrl ?? '', ''),
-        accentHue: input.isVip ? 'amber' : isWslik ? 'crimson' : 'orange',
-        likes: 0,
-        clicks: 0,
-        views: 0,
-        ratingAvg: 0,
-      };
-
-      const current = contentStore.read();
-      const persisted = contentStore.write({
-        ...current,
-        addedServers: [newServer, ...current.addedServers],
-      });
-      const assetNote = cleanDesignAssets?.length
-        ? ` (${cleanDesignAssets.length} tasarım dosyası eklendi)`
-        : '';
-      showToast(
-        persisted
-          ? `"${newServer.name}" ücretsiz ilan olarak eklendi!${assetNote}`
-          : `"${newServer.name}" eklendi ancak tarayıcı depolama alanı dolu; sayfa yenilenince kaybolabilir. Daha küçük görseller kullanın.`
-      );
-      return newServer;
+    async (
+      input: AddServerInput & { turnstileToken?: string }
+    ): Promise<{ ok: boolean; server?: ServerItem; error?: string }> => {
+      try {
+        const res = await fetch('/api/servers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          server?: ServerItem;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.server) {
+          return { ok: false, error: data.error ?? 'İlan kaydedilemedi.' };
+        }
+        await refreshBootstrap();
+        const isPending = data.server.status === 'pending';
+        showToast(
+          isPending
+            ? `"${data.server.name}" ilanı alındı! Yönetici onayından sonra yayına alınacaktır.`
+            : `"${data.server.name}" yayına alındı!`
+        );
+        return { ok: true, server: data.server };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
     },
-    [servers, showToast]
+    [refreshBootstrap, showToast]
   );
 
-  const updateServer = useCallback((slug: string, patch: Partial<ServerItem>) => {
-    const clean = sanitizeServerPatch(patch);
-    const current = contentStore.read();
-    contentStore.write({
-      ...current,
-      serverOverrides: {
-        ...current.serverOverrides,
-        [slug]: { ...(current.serverOverrides[slug] ?? {}), ...clean },
-      },
-    });
-  }, []);
+  const updateServer = useCallback(
+    async (slug: string, patch: Partial<ServerItem>) => {
+      const res = await fetch(`/api/servers/${encodeURIComponent(slug)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        await refreshBootstrap();
+      }
+    },
+    [refreshBootstrap]
+  );
 
-  const removeServer = useCallback((slug: string) => {
-    const current = contentStore.read();
-    const { [slug]: removedOverride, ...restOverrides } = current.serverOverrides;
-    void removedOverride;
-    const isAdded = current.addedServers.some((s) => s.slug === slug);
-    contentStore.write({
-      ...current,
-      addedServers: current.addedServers.filter((s) => s.slug !== slug),
-      serverOverrides: restOverrides,
-      deletedServerSlugs: isAdded
-        ? current.deletedServerSlugs
-        : Array.from(new Set([...current.deletedServerSlugs, slug])),
-    });
-  }, []);
+  const removeServer = useCallback(
+    async (slug: string) => {
+      const res = await fetch(`/api/servers/${encodeURIComponent(slug)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        await refreshBootstrap();
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const saveAdminConfig = useCallback(
+    async (patch: {
+      statsTitle?: string;
+      stats?: SiteStat[];
+      settings?: SiteSettings;
+      notifications?: SiteNotification[];
+    }): Promise<boolean> => {
+      try {
+        const res = await fetch('/api/admin/config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        if (!res.ok) return false;
+        await refreshBootstrap();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const siteConfig: SiteConfigState = useMemo(
+    () => ({
+      statsTitle: bootstrap.statsTitle,
+      stats: bootstrap.stats,
+      settings: bootstrap.settings,
+      notifications: bootstrap.notifications,
+      memberCount: bootstrap.memberCount,
+    }),
+    [
+      bootstrap.statsTitle,
+      bootstrap.stats,
+      bootstrap.settings,
+      bootstrap.notifications,
+      bootstrap.memberCount,
+    ]
+  );
 
   return (
     <ServerContext.Provider
       value={{
-        servers,
+        servers: bootstrap.servers,
+        guilds: bootstrap.guilds,
+        accounts: bootstrap.accounts,
+        siteConfig,
         isAddModalOpen,
         toastMessage,
         activeVideo,
@@ -637,6 +492,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         totalLikesCount,
         totalReviewsCount,
         allReviews,
+        refreshBootstrap,
         openAddModal,
         closeAddModal,
         openVideoModal,
@@ -653,6 +509,7 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         addServer,
         updateServer,
         removeServer,
+        saveAdminConfig,
         showToast,
         clearToast,
       }}
@@ -662,6 +519,14 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+const BASE_SITE_CONFIG: SiteConfigState = {
+  statsTitle: DEFAULT_BOOTSTRAP.statsTitle,
+  stats: DEFAULT_BOOTSTRAP.stats,
+  settings: DEFAULT_BOOTSTRAP.settings,
+  notifications: DEFAULT_BOOTSTRAP.notifications,
+  memberCount: 0,
+};
+
 export function useServers(): ServerContextValue {
   const ctx = useContext(ServerContext);
   if (!ctx) {
@@ -669,25 +534,14 @@ export function useServers(): ServerContextValue {
   }
   const isHydrated = useIsHydrated();
 
-  const baseTotalLikesCount = useMemo(
-    () => INITIAL_SERVERS.reduce((sum, s) => sum + s.likes, 0),
-    []
-  );
-  const baseTotalReviewsCount = useMemo(
-    () => INITIAL_SERVERS.reduce((sum, s) => sum + (s.initialReviews?.length ?? 0), 0),
-    []
-  );
-  const getBaseServerReviews = useCallback(
-    (slug: string) => INITIAL_SERVERS.find((s) => s.slug === slug)?.initialReviews ?? [],
-    []
-  );
+  const getBaseServerReviews = useCallback(() => [], []);
   const getBaseServerStats = useCallback(
     (server: ServerItem): EffectiveServerStats => ({
       likes: server.likes,
       clicks: server.clicks,
       views: server.views,
       ratingAvg: server.ratingAvg,
-      reviewCount: server.initialReviews?.length ?? 0,
+      reviewCount: 0,
       isLiked: false,
     }),
     []
@@ -700,19 +554,19 @@ export function useServers(): ServerContextValue {
         : {
             ...ctx,
             servers: INITIAL_SERVERS,
-            totalLikesCount: baseTotalLikesCount,
-            totalReviewsCount: baseTotalReviewsCount,
+            guilds: INITIAL_GUILDS,
+            accounts: [],
+            siteConfig: BASE_SITE_CONFIG,
+            totalLikesCount: 0,
+            totalReviewsCount: 0,
             allReviews: [],
             getServerReviews: getBaseServerReviews,
             getEffectiveServerStats: getBaseServerStats,
           },
-    [
-      isHydrated,
-      ctx,
-      baseTotalLikesCount,
-      baseTotalReviewsCount,
-      getBaseServerReviews,
-      getBaseServerStats,
-    ]
+    [isHydrated, ctx, getBaseServerReviews, getBaseServerStats]
   );
+}
+
+export function useSiteConfig(): SiteConfigState {
+  return useServers().siteConfig;
 }

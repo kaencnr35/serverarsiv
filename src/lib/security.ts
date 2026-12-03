@@ -127,27 +127,45 @@ export function buildYouTubeEmbedUrl(rawUrl: string): string | null {
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i;
 const SAFE_LOCAL_LOGO_RE = /^\/logos\/(?:servers|guilds)\/[a-z0-9-]+\.(?:svg|png|webp|jpg|jpeg)$/i;
 const SAFE_LOCAL_BANNER_RE = /^\/banners\/servers\/[a-z0-9-]+\.(?:svg|webp|png|jpg|jpeg|gif|mp4|webm)$/i;
+const SAFE_LOCAL_UPLOAD_RE = /^\/uploads\/[a-z0-9][a-z0-9._-]*\.(?:png|webp|jpg|jpeg|gif|mp4|webm)$/i;
 const SAFE_BLOB_URL_RE = /^blob:(?:https?:\/\/[^\s/$.?#].[^\s]*)?$/i;
 
+function isSafeHttpsMediaUrl(trimmed: string): boolean {
+  if (!trimmed.startsWith("https://")) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname) && parsed.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Validates entity logo sources. Allows only local `/logos/...` paths or raster `data:image/...;base64,...` URIs.
+ * Validates entity logo sources. Allows local `/logos/...`, `/uploads/...`, https URLs, or raster `data:image/...;base64,...` URIs.
  */
 export function isSafeLogoUrl(url?: string): boolean {
   if (!url) return false;
   const trimmed = url.trim();
-  return SAFE_LOCAL_LOGO_RE.test(trimmed) || SAFE_DATA_IMAGE_RE.test(trimmed);
+  return (
+    SAFE_LOCAL_LOGO_RE.test(trimmed) ||
+    SAFE_LOCAL_UPLOAD_RE.test(trimmed) ||
+    SAFE_DATA_IMAGE_RE.test(trimmed) ||
+    isSafeHttpsMediaUrl(trimmed)
+  );
 }
 
 /**
- * Validates promotional 468x190 server banner sources (local SVG/raster/video, raster data URIs, or client blob video previews).
+ * Validates promotional server banner sources (local SVG/raster/video, `/uploads/...`, https URLs, raster data URIs, or client blob video previews).
  */
 export function isSafeBannerUrl(url?: string): boolean {
   if (!url) return false;
   const trimmed = url.trim();
   return (
     SAFE_LOCAL_BANNER_RE.test(trimmed) ||
+    SAFE_LOCAL_UPLOAD_RE.test(trimmed) ||
     SAFE_DATA_IMAGE_RE.test(trimmed) ||
-    SAFE_BLOB_URL_RE.test(trimmed)
+    SAFE_BLOB_URL_RE.test(trimmed) ||
+    isSafeHttpsMediaUrl(trimmed)
   );
 }
 

@@ -34,7 +34,9 @@ export function ThemeToggle({ size = 'default', className = '' }: ThemeTogglePro
         }`}
       >
         <Sun className={iconClass} />
-        <span>{size === 'compact' ? 'Açık' : 'Açık Mod'}</span>
+        <span className={size === 'compact' ? 'hidden min-[410px]:inline' : undefined}>
+          {size === 'compact' ? 'Açık' : 'Açık Mod'}
+        </span>
       </button>
 
       <button
@@ -49,7 +51,9 @@ export function ThemeToggle({ size = 'default', className = '' }: ThemeTogglePro
         }`}
       >
         <Moon className={iconClass} />
-        <span>{size === 'compact' ? 'Koyu' : 'Koyu Mod'}</span>
+        <span className={size === 'compact' ? 'hidden min-[410px]:inline' : undefined}>
+          {size === 'compact' ? 'Koyu' : 'Koyu Mod'}
+        </span>
       </button>
     </div>
   );

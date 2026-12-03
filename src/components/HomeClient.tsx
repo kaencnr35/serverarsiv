@@ -20,10 +20,12 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import { COMMUNITY_LINKS } from '@/config/community';
+import { useAuth } from '@/context/AuthContext';
 import { useGuilds } from '@/context/GuildContext';
 import { useServers } from '@/context/ServerContext';
 import { GUIDES_DATA } from '@/data/guides';
 import { isWithinNextSevenDays } from '@/data/servers';
+import { useNowMs } from '@/lib/useIsHydrated';
 import { LevelRange, ServerType } from '@/types/server';
 import { HeroAdSlider, PromoBannerSlider, SideAdBanner, SiteAnnouncementBar } from './AdSpaces';
 import { FilterBar, ServerSortOption } from './FilterBar';
@@ -52,6 +54,8 @@ export function HomeClient() {
     getEffectiveServerStats,
   } = useServers();
   const { guilds, openAddGuildModal } = useGuilds();
+  const { user } = useAuth();
+  const nowMs = useNowMs();
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -60,8 +64,27 @@ export function HomeClient() {
   const [search, setSearch] = useState('');
   const [selectedLevel, setSelectedLevel] = useState<LevelRange | 'ALL'>('ALL');
   const [selectedType, setSelectedType] = useState<ServerType | 'ALL'>('ALL');
+  const [onlyMobile, setOnlyMobile] = useState(false);
   const [sortBy, setSortBy] = useState<ServerSortOption>('opening');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const approvedServers = useMemo(
+    () => servers.filter((s) => (s.status ?? 'approved') === 'approved'),
+    [servers]
+  );
+
+  const approvedGuilds = useMemo(
+    () => guilds.filter((g) => (g.status ?? 'approved') === 'approved'),
+    [guilds]
+  );
+
+  const myPendingServers = useMemo(
+    () =>
+      user
+        ? servers.filter((s) => s.status === 'pending' && s.submittedBy === user.id)
+        : [],
+    [servers, user]
+  );
 
   const handleToggleThisWeek = () => {
     setCurrentPage(1);
@@ -72,6 +95,7 @@ export function HomeClient() {
     setSearch('');
     setSelectedLevel('ALL');
     setSelectedType('ALL');
+    setOnlyMobile(false);
     setSortBy('opening');
     setCurrentPage(1);
     if (onlyThisWeek) {
@@ -81,10 +105,11 @@ export function HomeClient() {
 
   const filteredServers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return servers.filter((server) => {
+    return approvedServers.filter((server) => {
       if (selectedLevel !== 'ALL' && server.levelRange !== selectedLevel) return false;
       if (selectedType !== 'ALL' && server.type !== selectedType) return false;
-      if (onlyThisWeek && !isWithinNextSevenDays(server.openingDate)) return false;
+      if (onlyMobile && !server.mobileSupport) return false;
+      if (onlyThisWeek && !isWithinNextSevenDays(server.openingDate, nowMs)) return false;
 
       if (q) {
         const haystack = [
@@ -101,7 +126,7 @@ export function HomeClient() {
 
       return true;
     });
-  }, [servers, search, selectedLevel, selectedType, onlyThisWeek]);
+  }, [approvedServers, search, selectedLevel, selectedType, onlyMobile, onlyThisWeek, nowMs]);
 
   const vipServers = useMemo(() => {
     return filteredServers
@@ -130,8 +155,8 @@ export function HomeClient() {
   }, [standardServers, safePage]);
 
   const featuredGuilds = useMemo(() => {
-    return guilds.slice(0, 3);
-  }, [guilds]);
+    return approvedGuilds.slice(0, 3);
+  }, [approvedGuilds]);
 
   return (
     <div>
@@ -155,7 +180,7 @@ export function HomeClient() {
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-lg border border-[#dfd9cc] bg-[#f6f4ef] px-3 py-1.5 font-mono text-xs font-bold text-[#9a6712] dark:border-[#2f323b] dark:bg-[#121318] dark:text-[#f4c861]">
-                {servers.length} Sunucu
+                {approvedServers.length} Sunucu
               </span>
               <span className="inline-flex items-center gap-1 rounded-lg border border-[#dfd9cc] bg-[#f6f4ef] px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-700 dark:border-[#2f323b] dark:bg-[#121318] dark:text-emerald-400">
                 <ThumbsUp className="h-3.5 w-3.5" />
@@ -169,7 +194,7 @@ export function HomeClient() {
                 href="/loncalar"
                 className="rounded-lg border border-[#dfd9cc] bg-[#f6f4ef] px-3 py-1.5 font-mono text-xs font-bold text-[#c23117] transition-colors hover:border-[#e5481d]/50 dark:border-[#2f323b] dark:bg-[#121318] dark:text-[#ff8a5c]"
               >
-                {guilds.length} Ekip
+                {approvedGuilds.length} Ekip
               </Link>
               <Link
                 href="/rehberler"
@@ -219,11 +244,44 @@ export function HomeClient() {
             }}
             onlyThisWeek={onlyThisWeek}
             onToggleThisWeek={handleToggleThisWeek}
+            onlyMobile={onlyMobile}
+            onToggleMobile={() => {
+              setOnlyMobile((v) => !v);
+              setCurrentPage(1);
+            }}
             pauseAnimations={pauseAnimations}
             onTogglePauseAnimations={togglePauseAnimations}
             onReset={handleReset}
             totalMatches={filteredServers.length}
           />
+
+          {/* Compact Category Landing Strip + Pending Submission Notice */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <nav aria-label="Hızlı Sunucu Kategorileri" className="flex flex-wrap items-center gap-1.5">
+              {[
+                { href: '/kategori/1-99-emek-serverler', label: '1-99 Emek' },
+                { href: '/kategori/1-105-emek-serverler', label: '1-105 Emek' },
+                { href: '/kategori/1-120-farm-serverler', label: '1-120 Farm' },
+                { href: '/kategori/wslik-serverler', label: "WS'lik" },
+                { href: '/kategori/bu-hafta-acilacaklar', label: 'Bu Hafta' },
+                { href: '/kategori/mobil-metin2-serverler', label: 'Mobil Destekli' },
+              ].map((cat) => (
+                <Link
+                  key={cat.href}
+                  href={cat.href}
+                  className="rounded-lg border border-[#dfd9cc] bg-white px-2.5 py-1 text-[11px] font-bold text-[#5c5e68] transition-colors hover:border-[#d4a13a] hover:text-[#9a6712] dark:border-[#2f323b] dark:bg-[#1a1c22] dark:text-zinc-300 dark:hover:border-[#f4c861]/60 dark:hover:text-[#f4c861]"
+                >
+                  {cat.label}
+                </Link>
+              ))}
+            </nav>
+
+            {myPendingServers.length > 0 && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/12 px-3 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                {myPendingServers.length} sunucu ilanınız yönetici onayında bekliyor
+              </div>
+            )}
+          </div>
 
           {/* Global Empty State */}
           {filteredServers.length === 0 ? (
@@ -440,7 +498,7 @@ export function HomeClient() {
                     href="/loncalar"
                     className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-4 py-2 text-xs font-extrabold text-[#141518] shadow-[0_4px_14px_rgba(212,161,58,0.28)] transition-all hover:brightness-105"
                   >
-                    <span>Tüm Loncaları Gör ({guilds.length})</span>
+                    <span>Tüm Loncaları Gör ({approvedGuilds.length})</span>
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>

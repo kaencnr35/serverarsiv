@@ -15,11 +15,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useServers } from '@/context/ServerContext';
-import { formatOpeningDateTr } from '@/data/servers';
+import { formatOpeningDateTr, isServerOpened } from '@/data/servers';
+import { useNowMs } from '@/lib/useIsHydrated';
 import { ServerItem } from '@/types/server';
 import { CountdownTimer } from './CountdownTimer';
 import { EntityLogo } from './EntityLogo';
-import { LevelBadge, TypeBadge } from './ServerBadges';
+import { LevelBadge, MobileBadge, OpenedBadge, TypeBadge } from './ServerBadges';
 import { SmartMediaBanner } from './SmartMediaBanner';
 
 export function StandardServerCard({
@@ -37,8 +38,11 @@ export function StandardServerCard({
     getEffectiveServerStats,
   } = useServers();
 
+  const nowMs = useNowMs();
+
   const isSaved = Boolean(user?.savedServerSlugs.includes(server.slug));
   const stats = getEffectiveServerStats(server);
+  const opened = isServerOpened(server.openingDate, nowMs);
 
   return (
     <article className="sa-perf-card group flex flex-col justify-between gap-4 rounded-xl border border-[#dfd9cc] bg-white p-4 shadow-[0_4px_16px_rgba(20,18,14,0.05)] transition-all duration-200 hover:border-[#d4a13a]/70 hover:shadow-[0_8px_24px_rgba(212,161,58,0.12)] sm:p-5 lg:flex-row lg:items-center lg:gap-5 dark:border-[#2f323b] dark:bg-[#1f2127] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)] dark:hover:border-[#f4c861]/55 dark:hover:bg-[#24272f]">
@@ -67,6 +71,8 @@ export function StandardServerCard({
               </h3>
               <LevelBadge levelRange={server.levelRange} />
               <TypeBadge type={server.type} />
+              {server.mobileSupport && <MobileBadge compact />}
+              {opened && <OpenedBadge compact />}
             </div>
 
             <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#5c5e68] sm:text-sm dark:text-[#9c9ea8]">

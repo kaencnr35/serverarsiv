@@ -1,4 +1,4 @@
-import { Crown, Flame, Pickaxe, Shield, Swords } from 'lucide-react';
+import { CheckCircle2, Crown, Flame, Pickaxe, Shield, Smartphone, Swords } from 'lucide-react';
 import { LevelRange, ServerType } from '@/types/server';
 
 export function LevelBadge({ levelRange }: { levelRange: LevelRange }) {
@@ -42,6 +42,33 @@ export function VipBadge({ tier = 'EFSANE' }: { tier?: 'EFSANE' | 'ALTIN' }) {
     <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#b87d14] via-[#d4a13a] to-[#e5481d] px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider text-white uppercase shadow-[0_3px_12px_rgba(212,161,58,0.32)]">
       <Crown className="h-3 w-3 text-[#fff3cc]" />
       <span>{tier === 'EFSANE' ? 'VIP • SPONSORLU' : 'SPONSORLU'}</span>
+    </span>
+  );
+}
+
+export function MobileBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      title="Mobil (Android / iOS) istemci uyumlu"
+      className={`inline-flex items-center gap-1 rounded-md border border-sky-500/35 bg-sky-500/12 font-bold text-sky-700 dark:border-sky-400/35 dark:bg-sky-400/15 dark:text-sky-300 ${
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+      }`}
+    >
+      <Smartphone className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+      <span>Mobil</span>
+    </span>
+  );
+}
+
+export function OpenedBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 font-extrabold text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/18 dark:text-emerald-300 ${
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+      }`}
+    >
+      <CheckCircle2 className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+      <span>Açıldı</span>
     </span>
   );
 }

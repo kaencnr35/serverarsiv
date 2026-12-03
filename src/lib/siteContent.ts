@@ -1,9 +1,6 @@
-'use client';
-
 import { COMMUNITY_LINKS } from '@/config/community';
-import { INITIAL_GUILDS, GUILD_STYLES, KINGDOMS, RECRUIT_STATUSES } from '@/data/guilds';
-import { INITIAL_SERVERS, LEVEL_RANGES, SERVER_TYPES } from '@/data/servers';
-import { createPersistentStore } from '@/lib/persistentStore';
+import { GUILD_STYLES, KINGDOMS, RECRUIT_STATUSES } from '@/data/guilds';
+import { LEVEL_RANGES, SERVER_TYPES } from '@/data/servers';
 import {
   isSafeBannerUrl,
   isSafeLogoUrl,
@@ -11,7 +8,7 @@ import {
   sanitizeExternalUrl,
   sanitizeText,
 } from '@/lib/security';
-import { AccentHue, GuildItem, ServerItem } from '@/types/server';
+import { AccentHue, GuildItem, ListingStatus, ServerItem, SiteNotification } from '@/types/server';
 
 /* ------------------------------------------------------------------ */
 /* İstatistik alanı                                                    */
@@ -65,6 +62,8 @@ export interface AdSlotOverride {
   subtitle: string;
   imageUrl: string;
   targetUrl: string;
+  availability: 'available' | 'booked';
+  priceNote: string;
 }
 
 export interface SiteSettings {
@@ -85,7 +84,30 @@ export const EMPTY_AD_SLOT: AdSlotOverride = {
   subtitle: '',
   imageUrl: '',
   targetUrl: '',
+  availability: 'available',
+  priceNote: '',
 };
+
+export const DEFAULT_NOTIFICATIONS: SiteNotification[] = [
+  {
+    id: 'notif-launch',
+    title: 'ServerArşiv 2026 Takvimi Yayında',
+    message: 'Yeni açılacak 1-99, 1-105, 55-120 ve 65-250 PvP sunucularını anlık takip edin.',
+    href: '/?hafta=1',
+    badge: 'Duyuru',
+    active: true,
+    createdAt: '03 Aralık 2026',
+  },
+  {
+    id: 'notif-reklam',
+    title: 'VIP & Reklam Alanları Açıldı',
+    message: 'Üst manşet, sağ/sol kule ve VIP altı banner müsaitlik durumlarını inceleyin.',
+    href: '/reklam',
+    badge: 'Reklam',
+    active: true,
+    createdAt: '03 Aralık 2026',
+  },
+];
 
 export const DEFAULT_SETTINGS: SiteSettings = {
   discordUrl: COMMUNITY_LINKS.discord,
@@ -107,6 +129,7 @@ export interface SiteContentState {
   statsTitle: string;
   stats: SiteStat[];
   settings: SiteSettings;
+  notifications: SiteNotification[];
   addedServers: ServerItem[];
   serverOverrides: Record<string, Partial<ServerItem>>;
   deletedServerSlugs: string[];
@@ -119,6 +142,7 @@ export const DEFAULT_CONTENT: SiteContentState = {
   statsTitle: 'İstatistikler',
   stats: DEFAULT_STATS,
   settings: DEFAULT_SETTINGS,
+  notifications: DEFAULT_NOTIFICATIONS,
   addedServers: [],
   serverOverrides: {},
   deletedServerSlugs: [],
@@ -126,8 +150,6 @@ export const DEFAULT_CONTENT: SiteContentState = {
   guildOverrides: {},
   deletedGuildIds: [],
 };
-
-const STORAGE_KEY = 'serverarsiv-content-v1';
 
 /* ------------------------------------------------------------------ */
 /* Doğrulama yardımcıları                                              */
@@ -219,6 +241,9 @@ export function sanitizeServerPatch(raw: unknown): Partial<ServerItem> {
       kemer: raw.systems.kemer === true,
     };
   }
+  if (typeof raw.mobileSupport === 'boolean') out.mobileSupport = raw.mobileSupport;
+  const st = oneOf<ListingStatus>(raw.status, ['approved', 'pending', 'rejected']);
+  if (st) out.status = st;
 
   return out;
 }
@@ -266,6 +291,8 @@ export function sanitizeGuildPatch(raw: unknown): Partial<GuildItem> {
   }
   if (typeof raw.discordUrl === 'string') out.discordUrl = sanitizeExternalUrl(raw.discordUrl, '');
   if (typeof raw.isFeatured === 'boolean') out.isFeatured = raw.isFeatured;
+  const st = oneOf<ListingStatus>(raw.status, ['approved', 'pending', 'rejected']);
+  if (st) out.status = st;
 
   return out;
 }
@@ -367,7 +394,7 @@ function normalizeAddedGuild(raw: unknown): GuildItem | null {
   };
 }
 
-function normalizeStats(raw: unknown): SiteStat[] {
+export function normalizeStats(raw: unknown): SiteStat[] {
   if (!Array.isArray(raw)) return DEFAULT_STATS;
   const autoKeys = AUTO_STAT_OPTIONS.map((o) => o.key);
   const list: SiteStat[] = [];
@@ -414,7 +441,38 @@ function sanitizeAdSlot(raw: unknown): AdSlotOverride {
     subtitle: str(raw.subtitle, 220) ?? '',
     imageUrl,
     targetUrl: typeof raw.targetUrl === 'string' ? sanitizeExternalUrl(raw.targetUrl, '') : '',
+    availability: raw.availability === 'booked' ? 'booked' : 'available',
+    priceNote: str(raw.priceNote, 80) ?? '',
   };
+}
+
+export function sanitizeNotifications(raw: unknown): SiteNotification[] {
+  if (!Array.isArray(raw)) return DEFAULT_NOTIFICATIONS;
+  const out: SiteNotification[] = [];
+  for (const item of raw.slice(0, 10)) {
+    if (!isRecord(item)) continue;
+    const title = str(item.title, 80);
+    const message = str(item.message, 200);
+    if (!title || !message) continue;
+    const rawHref = typeof item.href === 'string' ? item.href.trim() : '';
+    const href = rawHref.startsWith('/')
+      ? rawHref.slice(0, 120)
+      : sanitizeExternalUrl(rawHref, '');
+    out.push({
+      id: str(item.id, 48) || `notif-${out.length}`,
+      title,
+      message,
+      href: href || undefined,
+      badge: str(item.badge, 24) || undefined,
+      active: item.active !== false,
+      createdAt: str(item.createdAt, 40) || '03 Aralık 2026',
+    });
+  }
+  return out;
+}
+
+export function newNotificationId(): string {
+  return `notif-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
 }
 
 export function sanitizeSiteSettings(raw: unknown): SiteSettings {
@@ -442,6 +500,7 @@ export function normalizeContent(raw: unknown): SiteContentState {
     statsTitle: str(raw.statsTitle, 32) || DEFAULT_CONTENT.statsTitle,
     stats: normalizeStats(raw.stats),
     settings: sanitizeSiteSettings(raw.settings),
+    notifications: sanitizeNotifications(raw.notifications),
     addedServers: Array.isArray(raw.addedServers)
       ? raw.addedServers.map(normalizeAddedServer).filter((s): s is ServerItem => s !== null)
       : [],
@@ -453,50 +512,6 @@ export function normalizeContent(raw: unknown): SiteContentState {
     guildOverrides: normalizeRecordMap(raw.guildOverrides, sanitizeGuildPatch),
     deletedGuildIds: normalizeStringList(raw.deletedGuildIds),
   };
-}
-
-export const contentStore = createPersistentStore<SiteContentState>(
-  STORAGE_KEY,
-  DEFAULT_CONTENT,
-  normalizeContent
-);
-
-/* ------------------------------------------------------------------ */
-/* Çözümleme (tohum veri + kalıcı değişiklikler)                       */
-/* ------------------------------------------------------------------ */
-
-export function resolveServers(state: SiteContentState): ServerItem[] {
-  if (
-    state.addedServers.length === 0 &&
-    state.deletedServerSlugs.length === 0 &&
-    Object.keys(state.serverOverrides).length === 0
-  ) {
-    return INITIAL_SERVERS;
-  }
-  const deleted = new Set(state.deletedServerSlugs);
-  return [...state.addedServers, ...INITIAL_SERVERS]
-    .filter((s) => !deleted.has(s.slug))
-    .map((s) => {
-      const patch = state.serverOverrides[s.slug];
-      return patch ? { ...s, ...patch } : s;
-    });
-}
-
-export function resolveGuilds(state: SiteContentState): GuildItem[] {
-  if (
-    state.addedGuilds.length === 0 &&
-    state.deletedGuildIds.length === 0 &&
-    Object.keys(state.guildOverrides).length === 0
-  ) {
-    return INITIAL_GUILDS;
-  }
-  const deleted = new Set(state.deletedGuildIds);
-  return [...state.addedGuilds, ...INITIAL_GUILDS]
-    .filter((g) => !deleted.has(g.id))
-    .map((g) => {
-      const patch = state.guildOverrides[g.id];
-      return patch ? { ...g, ...patch } : g;
-    });
 }
 
 /** Yeni bir `stat` için benzersiz kimlik. */
