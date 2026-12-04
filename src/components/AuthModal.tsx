@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { LogIn, UserPlus, X } from 'lucide-react';
+import { KeyRound, LogIn, Mail, UserPlus, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useServers } from '@/context/ServerContext';
 import { KINGDOMS } from '@/data/guilds';
@@ -16,14 +16,18 @@ export function AuthModal() {
     authModalMode,
     openLoginModal,
     openRegisterModal,
+    openForgotModal,
     closeAuthModal,
     login,
     register,
+    requestPasswordReset,
   } = useAuth();
   const { showToast } = useServers();
 
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotInfo, setForgotInfo] = useState('');
 
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -39,6 +43,7 @@ export function AuthModal() {
   if (!authModalMode) return null;
 
   const isLogin = authModalMode === 'login';
+  const isForgot = authModalMode === 'forgot';
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -55,6 +60,29 @@ export function AuthModal() {
       setLoginPassword('');
       setTurnstileToken('');
       showToast('Başarıyla giriş yaptınız!');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setError('');
+    setForgotInfo('');
+    try {
+      const res = await requestPasswordReset(forgotEmail, turnstileToken);
+      if (!res.ok) {
+        setError(res.error ?? 'İstek gönderilemedi.');
+        return;
+      }
+      setForgotInfo(
+        res.message ??
+          'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.'
+      );
+      setForgotEmail('');
+      setTurnstileToken('');
     } finally {
       setIsSubmitting(false);
     }
@@ -85,7 +113,9 @@ export function AuthModal() {
       setRegPassword('');
       setRegDiscord('');
       setTurnstileToken('');
-      showToast('Üyeliğiniz oluşturuldu, hoş geldiniz!');
+      showToast(
+        'Üyeliğiniz oluşturuldu! Gelen kutunuzdaki onay bağlantısına tıklayarak tüm özellikleri açabilirsiniz.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -107,10 +137,12 @@ export function AuthModal() {
               id="auth-modal-title"
               className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight text-[#16181d] dark:text-white"
             >
-              {isLogin ? 'Üye Girişi' : 'Yeni Üyelik Oluştur'}
+              {isForgot ? 'Şifre Sıfırlama' : isLogin ? 'Üye Girişi' : 'Yeni Üyelik Oluştur'}
             </h2>
             <p className="mt-1 text-xs font-medium text-[#5c5e68] dark:text-[#9c9ea8]">
-              Sunucuları ve rehberleri kaydedin, loncalara başvurun ve profilinizi yönetin.
+              {isForgot
+                ? 'Kayıtlı e-posta adresinize tek kullanımlık sıfırlama bağlantısı gönderelim.'
+                : 'Sunucuları ve rehberleri kaydedin, çekilişlere katılın, ekip ve lonca bulun.'}
             </p>
           </div>
           <button
@@ -164,7 +196,54 @@ export function AuthModal() {
           </div>
         )}
 
-        {isLogin ? (
+        {forgotInfo && isForgot && (
+          <div className="mt-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            {forgotInfo}
+          </div>
+        )}
+
+        {isForgot ? (
+          <form onSubmit={handleForgotSubmit} className="mt-4 space-y-4">
+            <div>
+              <label htmlFor="forgot-email" className="mb-1.5 block text-xs font-bold text-[#23252b] dark:text-zinc-200">
+                Kayıtlı E-posta Adresi
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                maxLength={160}
+                autoComplete="email"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="ornek@mail.com"
+                className="h-10 w-full rounded-xl border border-[#d8d1c2] bg-[#f6f4ef] px-3.5 text-sm text-[#16181d] focus:border-[#d4a13a] focus:bg-white focus:outline-none dark:border-[#343742] dark:bg-[#15161b] dark:text-zinc-100 dark:focus:bg-[#121316]"
+              />
+            </div>
+
+            <TurnstileWidget onToken={setTurnstileToken} />
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] py-2.5 text-sm font-extrabold text-[#141518] shadow-[0_6px_18px_rgba(212,161,58,0.3)] hover:brightness-105 disabled:opacity-60"
+            >
+              <Mail className="h-4 w-4" />
+              <span>{isSubmitting ? 'Gönderiliyor...' : 'Sıfırlama Bağlantısı Gönder'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setForgotInfo('');
+                openLoginModal();
+              }}
+              className="w-full cursor-pointer text-center text-xs font-bold text-[#9a6712] hover:underline dark:text-[#f4c861]"
+            >
+              Giriş ekranına dön
+            </button>
+          </form>
+        ) : isLogin ? (
           <form onSubmit={handleLoginSubmit} className="mt-4 space-y-4">
             <div>
               <label htmlFor="auth-id" className="mb-1.5 block text-xs font-bold text-[#23252b] dark:text-zinc-200">
@@ -183,9 +262,23 @@ export function AuthModal() {
             </div>
 
             <div>
-              <label htmlFor="auth-pass" className="mb-1.5 block text-xs font-bold text-[#23252b] dark:text-zinc-200">
-                Şifre
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="auth-pass" className="text-xs font-bold text-[#23252b] dark:text-zinc-200">
+                  Şifre
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setForgotInfo('');
+                    openForgotModal();
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-[#9a6712] hover:underline dark:text-[#f4c861]"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  <span>Şifremi unuttum</span>
+                </button>
+              </div>
               <input
                 id="auth-pass"
                 type="password"

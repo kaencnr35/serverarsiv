@@ -13,6 +13,7 @@ export interface CategoryDefinition {
     onlyThisWeek?: boolean;
     onlyMobile?: boolean;
     onlyVip?: boolean;
+    onlyActiveFull?: boolean;
   };
 }
 
@@ -87,6 +88,16 @@ export const CATEGORIES: CategoryDefinition[] = [
       'Mobil uyumlu Metin2 PvP sunucuları sayesinde bilgisayar başında olmadığınız anlarda da Android veya iOS istemcisiyle pazar kontrolü yapabilir, karakterinizi ve farm rotanızı kesintisiz sürdürebilirsiniz.',
     filter: { onlyMobile: true },
   },
+  {
+    slug: 'aktif-dolu-sunucular',
+    title: 'Aktif Dolu Metin2 PvP Serverler (Canlı Pazar & Oyuncu)',
+    h1: 'Aktif Dolu Metin2 PvP Sunucuları',
+    description:
+      'Şu anda açık, pazarı canlı ve yüksek oyuncu yoğunluğuna sahip güncel aktif dolu Metin2 PvP sunucuları.',
+    seoParagraph:
+      'Yeni açılış beklemek yerine hemen giriş yapıp canlı ticaret ve lonca rekabetine katılmak isteyen oyuncular için aktif ve dolu olarak işaretlenen sunucular burada listelenir.',
+    filter: { onlyActiveFull: true },
+  },
 ];
 
 export function getCategoryBySlug(slug: string): CategoryDefinition | undefined {
@@ -98,13 +109,16 @@ export function filterServersByCategory(
   category: CategoryDefinition,
   nowMs?: number
 ): ServerItem[] {
-  const { levelRange, type, onlyThisWeek, onlyMobile, onlyVip } = category.filter;
+  const { levelRange, type, onlyThisWeek, onlyMobile, onlyVip, onlyActiveFull } = category.filter;
   return servers.filter((server) => {
     if ((server.status ?? 'approved') !== 'approved') return false;
     if (levelRange && server.levelRange !== levelRange) return false;
     if (type && server.type !== type) return false;
     if (onlyMobile && !server.mobileSupport) return false;
     if (onlyVip && !server.isVip) return false;
+    if (onlyActiveFull && server.population !== 'dolu' && server.population !== 'aktif') {
+      return false;
+    }
     if (onlyThisWeek && !isWithinNextSevenDays(server.openingDate, nowMs)) return false;
     return true;
   });

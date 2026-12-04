@@ -30,6 +30,13 @@ import { LevelRange, ServerType } from '@/types/server';
 import { HeroAdSlider, PromoBannerSlider, SideAdBanner, SiteAnnouncementBar } from './AdSpaces';
 import { FilterBar, ServerSortOption } from './FilterBar';
 import { GuildCard } from './GuildCard';
+import {
+  GiveawaysTabPanel,
+  HomeTabBar,
+  HomeTabId,
+  StreamersTabPanel,
+  TeamFinderTabPanel,
+} from './HomeCommunityTabs';
 import { DiscordIcon } from './SocialIcons';
 import { StandardServerCard } from './StandardServerCard';
 import { StatsWidget } from './StatsWidget';
@@ -47,6 +54,9 @@ const STANDARD_PAGE_SIZE = 10;
 export function HomeClient() {
   const {
     servers,
+    streamers,
+    giveaways,
+    teamPosts,
     pauseAnimations,
     togglePauseAnimations,
     totalLikesCount,
@@ -59,7 +69,22 @@ export function HomeClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const onlyThisWeek = searchParams.get('hafta') === '1';
+  const sekmeParam = searchParams.get('sekme');
+  const onlyThisWeekParam = searchParams.get('hafta') === '1';
+  const activeTab: HomeTabId =
+    sekmeParam === 'bu-hafta' || onlyThisWeekParam
+      ? 'bu-hafta'
+      : sekmeParam === 'aktif-dolu'
+        ? 'aktif-dolu'
+        : sekmeParam === 'yayincilar'
+          ? 'yayincilar'
+          : sekmeParam === 'cekilisler'
+            ? 'cekilisler'
+            : sekmeParam === 'ekip-bul'
+              ? 'ekip-bul'
+              : 'tum';
+
+  const onlyThisWeek = activeTab === 'bu-hafta';
 
   const [search, setSearch] = useState('');
   const [selectedLevel, setSelectedLevel] = useState<LevelRange | 'ALL'>('ALL');
@@ -68,9 +93,35 @@ export function HomeClient() {
   const [sortBy, setSortBy] = useState<ServerSortOption>('opening');
   const [currentPage, setCurrentPage] = useState(1);
 
+  const handleSelectTab = (next: HomeTabId) => {
+    setCurrentPage(1);
+    if (next === 'tum') {
+      router.replace('/', { scroll: false });
+    } else if (next === 'bu-hafta') {
+      router.replace('/?hafta=1', { scroll: false });
+    } else {
+      router.replace(`/?sekme=${next}`, { scroll: false });
+    }
+  };
+
   const approvedServers = useMemo(
     () => servers.filter((s) => (s.status ?? 'approved') === 'approved'),
     [servers]
+  );
+
+  const thisWeekServersCount = useMemo(
+    () => approvedServers.filter((s) => isWithinNextSevenDays(s.openingDate, nowMs)).length,
+    [approvedServers, nowMs]
+  );
+
+  const activeFullServersCount = useMemo(
+    () => approvedServers.filter((s) => s.population === 'dolu' || s.population === 'aktif').length,
+    [approvedServers]
+  );
+
+  const activeGiveawaysCount = useMemo(
+    () => giveaways.filter((g) => g.status === 'active').length,
+    [giveaways]
   );
 
   const approvedGuilds = useMemo(
@@ -87,8 +138,7 @@ export function HomeClient() {
   );
 
   const handleToggleThisWeek = () => {
-    setCurrentPage(1);
-    router.replace(!onlyThisWeek ? '/?hafta=1' : '/', { scroll: false });
+    handleSelectTab(onlyThisWeek ? 'tum' : 'bu-hafta');
   };
 
   const handleReset = () => {
@@ -98,7 +148,7 @@ export function HomeClient() {
     setOnlyMobile(false);
     setSortBy('opening');
     setCurrentPage(1);
-    if (onlyThisWeek) {
+    if (activeTab === 'bu-hafta' || activeTab === 'aktif-dolu') {
       router.replace('/', { scroll: false });
     }
   };
@@ -109,7 +159,10 @@ export function HomeClient() {
       if (selectedLevel !== 'ALL' && server.levelRange !== selectedLevel) return false;
       if (selectedType !== 'ALL' && server.type !== selectedType) return false;
       if (onlyMobile && !server.mobileSupport) return false;
-      if (onlyThisWeek && !isWithinNextSevenDays(server.openingDate, nowMs)) return false;
+      if (activeTab === 'bu-hafta' && !isWithinNextSevenDays(server.openingDate, nowMs)) return false;
+      if (activeTab === 'aktif-dolu' && server.population !== 'dolu' && server.population !== 'aktif') {
+        return false;
+      }
 
       if (q) {
         const haystack = [
@@ -126,7 +179,7 @@ export function HomeClient() {
 
       return true;
     });
-  }, [approvedServers, search, selectedLevel, selectedType, onlyMobile, onlyThisWeek, nowMs]);
+  }, [approvedServers, search, selectedLevel, selectedType, onlyMobile, activeTab, nowMs]);
 
   const vipServers = useMemo(() => {
     return filteredServers
@@ -220,6 +273,28 @@ export function HomeClient() {
           {/* 1280 x 420 Üst Manşet Kaydırmalı Reklam Alanı */}
           <HeroAdSlider />
 
+          {/* Üst Seçimli Alan (Sekme Çubuğu) */}
+          <HomeTabBar
+            activeTab={activeTab}
+            onSelect={handleSelectTab}
+            counts={{
+              all: approvedServers.length,
+              thisWeek: thisWeekServersCount,
+              activeFull: activeFullServersCount,
+              streamers: streamers.length,
+              giveaways: activeGiveawaysCount,
+              teamPosts: teamPosts.length,
+            }}
+          />
+
+          {activeTab === 'yayincilar' ? (
+            <StreamersTabPanel />
+          ) : activeTab === 'cekilisler' ? (
+            <GiveawaysTabPanel />
+          ) : activeTab === 'ekip-bul' ? (
+            <TeamFinderTabPanel />
+          ) : (
+            <>
           {/* Filter Bar */}
           <FilterBar
             search={search}
@@ -325,7 +400,19 @@ export function HomeClient() {
                         id="vip-heading"
                         className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight text-[#16181d] sm:text-3xl dark:text-white"
                       >
-                        Sponsorlu / <span className="sa-heading-gradient">VIP Sunucular</span>
+                        {activeTab === 'bu-hafta' ? (
+                          <>
+                            Bu Hafta Açılacak <span className="sa-heading-gradient">VIP Sunucular</span>
+                          </>
+                        ) : activeTab === 'aktif-dolu' ? (
+                          <>
+                            Aktif Dolu <span className="sa-heading-gradient">VIP Sunucular</span>
+                          </>
+                        ) : (
+                          <>
+                            Sponsorlu / <span className="sa-heading-gradient">VIP Sunucular</span>
+                          </>
+                        )}
                       </h2>
                       <p className="text-xs font-medium text-[#5c5e68] dark:text-[#9c9ea8]">
                         Yüksek oyuncu kapasiteli, ödül havuzlu ve onaylı sezon sunucuları
@@ -376,7 +463,11 @@ export function HomeClient() {
                     id="standard-heading"
                     className="sa-heading-gradient font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight"
                   >
-                    Açılış Tarihine Göre Sunucular
+                    {activeTab === 'bu-hafta'
+                      ? 'Bu Hafta Açılacak Standart Sunucular'
+                      : activeTab === 'aktif-dolu'
+                        ? 'Aktif Dolu Standart Sunucular'
+                        : 'Açılış Tarihine Göre Sunucular'}
                   </h2>
                 </div>
 
@@ -571,6 +662,8 @@ export function HomeClient() {
             </section>
           </div>
         )}
+            </>
+          )}
 
         {/* OFFICIAL COMMUNITY SECTION (DISCORD & LONCA LOGO ARACI) */}
         <section

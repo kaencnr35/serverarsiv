@@ -17,7 +17,7 @@ import {
   UserRole,
 } from '@/types/server';
 
-export type AuthModalMode = 'login' | 'register' | null;
+export type AuthModalMode = 'login' | 'register' | 'forgot' | null;
 
 export interface RegisterPayload {
   username: string;
@@ -57,15 +57,20 @@ interface AuthContextValue {
   authModalMode: AuthModalMode;
   openLoginModal: () => void;
   openRegisterModal: () => void;
+  openForgotModal: () => void;
   closeAuthModal: () => void;
+  refreshUser: () => Promise<void>;
   login: (identifier: string, password: string, turnstileToken?: string) => Promise<AuthResult>;
   register: (payload: RegisterPayload) => Promise<AuthResult>;
+  resendVerification: () => Promise<AuthResult>;
+  requestPasswordReset: (email: string, turnstileToken?: string) => Promise<AuthResult & { message?: string }>;
   logout: () => Promise<void>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<AuthResult>;
   toggleSaveServer: (slug: string) => boolean;
   toggleSaveGuide: (slug: string) => boolean;
   applyToGuild: (guildId: string, payload: ApplyGuildPayload) => Promise<AuthResult>;
   adminSetUserRole: (userId: string, role: UserRole) => Promise<AuthResult>;
+  adminVerifyUser: (userId: string) => Promise<AuthResult>;
   adminDeleteUser: (userId: string) => Promise<AuthResult>;
 }
 
@@ -91,7 +96,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const openLoginModal = useCallback(() => setAuthModalMode('login'), []);
   const openRegisterModal = useCallback(() => setAuthModalMode('register'), []);
+  const openForgotModal = useCallback(() => setAuthModalMode('forgot'), []);
   const closeAuthModal = useCallback(() => setAuthModalMode(null), []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/me', { cache: 'no-store' });
+      if (!r.ok) return;
+      const data = (await r.json()) as { user?: UserAccount | null };
+      setUser(data.user ?? null);
+      await refreshBootstrap();
+    } catch {
+      // Yoksay
+    }
+  }, [refreshBootstrap]);
+
+  const resendVerification = useCallback(async (): Promise<AuthResult> => {
+    try {
+      const res = await fetch('/api/auth/resend-verification', { method: 'POST' });
+      const data = (await res.json()) as AuthResult;
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error ?? 'Onay maili gönderilemedi.' };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+    }
+  }, []);
+
+  const requestPasswordReset = useCallback(
+    async (
+      email: string,
+      turnstileToken?: string
+    ): Promise<AuthResult & { message?: string }> => {
+      try {
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, turnstileToken }),
+        });
+        const data = (await res.json()) as AuthResult & { message?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'İstek gönderilemedi.' };
+        }
+        return { ok: true, message: data.message };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    []
+  );
 
   const login = useCallback(
     async (
@@ -286,6 +340,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refreshBootstrap]
   );
 
+  const adminVerifyUser = useCallback(
+    async (userId: string): Promise<AuthResult> => {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ emailVerified: true }),
+        });
+        const data = (await res.json()) as AuthResult;
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'E-posta onaylanamadı.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu hatası.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
   const adminDeleteUser = useCallback(
     async (userId: string): Promise<AuthResult> => {
       try {
@@ -316,15 +391,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authModalMode,
         openLoginModal,
         openRegisterModal,
+        openForgotModal,
         closeAuthModal,
+        refreshUser,
         login,
         register,
+        resendVerification,
+        requestPasswordReset,
         logout,
         updateProfile,
         toggleSaveServer,
         toggleSaveGuide,
         applyToGuild,
         adminSetUserRole,
+        adminVerifyUser,
         adminDeleteUser,
       }}
     >

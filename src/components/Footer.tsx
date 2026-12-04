@@ -125,6 +125,26 @@ export function Footer() {
                   Mobil Uyumlu Serverler
                 </Link>
               </li>
+              <li>
+                <Link href="/kategori/aktif-dolu-sunucular" className="transition-colors hover:text-[#f4c861]">
+                  Aktif Dolu Sunucular
+                </Link>
+              </li>
+              <li>
+                <Link href="/?sekme=yayincilar" className="transition-colors hover:text-[#f4c861]">
+                  Yayıncılar &amp; Videolar
+                </Link>
+              </li>
+              <li>
+                <Link href="/?sekme=cekilisler" className="transition-colors hover:text-[#f4c861]">
+                  EP Çekilişleri
+                </Link>
+              </li>
+              <li>
+                <Link href="/?sekme=ekip-bul" className="transition-colors hover:text-[#f4c861]">
+                  Ekip &amp; Duo Bul
+                </Link>
+              </li>
             </ul>
           </div>
 

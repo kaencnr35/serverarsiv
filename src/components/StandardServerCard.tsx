@@ -20,7 +20,7 @@ import { useNowMs } from '@/lib/useIsHydrated';
 import { ServerItem } from '@/types/server';
 import { CountdownTimer } from './CountdownTimer';
 import { EntityLogo } from './EntityLogo';
-import { LevelBadge, MobileBadge, OpenedBadge, TypeBadge } from './ServerBadges';
+import { LevelBadge, MobileBadge, OpenedBadge, PopulationBadge, TypeBadge } from './ServerBadges';
 import { SmartMediaBanner } from './SmartMediaBanner';
 
 export function StandardServerCard({
@@ -72,6 +72,7 @@ export function StandardServerCard({
               <LevelBadge levelRange={server.levelRange} />
               <TypeBadge type={server.type} />
               {server.mobileSupport && <MobileBadge compact />}
+              {server.population && <PopulationBadge population={server.population} compact />}
               {opened && <OpenedBadge compact />}
             </div>
 

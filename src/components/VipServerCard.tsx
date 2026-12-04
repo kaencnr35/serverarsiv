@@ -20,7 +20,7 @@ import { useNowMs } from '@/lib/useIsHydrated';
 import { ServerItem } from '@/types/server';
 import { CountdownTimer } from './CountdownTimer';
 import { EntityLogo } from './EntityLogo';
-import { LevelBadge, MobileBadge, OpenedBadge, TypeBadge, VipBadge } from './ServerBadges';
+import { LevelBadge, MobileBadge, OpenedBadge, PopulationBadge, TypeBadge, VipBadge } from './ServerBadges';
 import { SmartMediaBanner } from './SmartMediaBanner';
 
 export function VipServerCard({ server }: { server: ServerItem }) {
@@ -106,6 +106,7 @@ export function VipServerCard({ server }: { server: ServerItem }) {
           <LevelBadge levelRange={server.levelRange} />
           <TypeBadge type={server.type} />
           {server.mobileSupport && <MobileBadge compact />}
+          {server.population && <PopulationBadge population={server.population} compact />}
           {opened && <OpenedBadge compact />}
           {server.expectedOnline && (
             <span className="inline-flex items-center gap-1 rounded-md border border-[#dfd9cc] bg-[#f6f4ef] px-2 py-1 text-[11px] font-semibold text-[#5c5e68] dark:border-[#2f323b] dark:bg-[#15161b] dark:text-zinc-300">

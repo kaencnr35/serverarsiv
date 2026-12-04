@@ -17,15 +17,28 @@ export async function PATCH(
     }
 
     const { id } = await context.params;
-    const body = (await request.json().catch(() => ({}))) as { role?: string };
-    if (id === ADMIN_USER_ID || !ALLOWED_ROLES.includes(body.role as UserRole)) {
+    const body = (await request.json().catch(() => ({}))) as {
+      role?: string;
+      emailVerified?: boolean;
+    };
+    if (id === ADMIN_USER_ID) {
+      return NextResponse.json({ ok: false, error: 'Geçersiz rol veya hesap.' }, { status: 400 });
+    }
+    const wantsRole = body.role !== undefined;
+    const wantsVerify = body.emailVerified === true;
+    if ((!wantsRole && !wantsVerify) || (wantsRole && !ALLOWED_ROLES.includes(body.role as UserRole))) {
       return NextResponse.json({ ok: false, error: 'Geçersiz rol veya hesap.' }, { status: 400 });
     }
 
     const updated = await mutateDb((db) => {
       const target = db.users.find((u) => u.id === id);
       if (!target) return false;
-      target.role = body.role as UserRole;
+      if (wantsRole) target.role = body.role as UserRole;
+      if (wantsVerify) {
+        target.emailVerified = true;
+        target.verifyTokenHash = undefined;
+        target.verifyExpiresAt = undefined;
+      }
       return true;
     });
 

@@ -31,7 +31,7 @@ import { useNowMs } from '@/lib/useIsHydrated';
 import { CountdownTimer } from './CountdownTimer';
 import { EntityLogo } from './EntityLogo';
 import { PromoVideoPlayer } from './PromoVideoPlayer';
-import { LevelBadge, MobileBadge, OpenedBadge, TypeBadge, VipBadge } from './ServerBadges';
+import { LevelBadge, MobileBadge, OpenedBadge, PopulationBadge, TypeBadge, VipBadge } from './ServerBadges';
 import { SmartMediaBanner } from './SmartMediaBanner';
 import { TurnstileWidget } from './TurnstileWidget';
 
@@ -49,6 +49,7 @@ const VIEWED_SLUGS_THIS_LOAD = new Set<string>();
 export function ServerDetailClient({ slug }: { slug: string }) {
   const {
     servers,
+    streamers,
     showToast,
     toggleLikeServer,
     recordServerClick,
@@ -162,6 +163,7 @@ export function ServerDetailClient({ slug }: { slug: string }) {
                 <LevelBadge levelRange={server.levelRange} />
                 <TypeBadge type={server.type} />
                 {server.mobileSupport && <MobileBadge />}
+                {server.population && <PopulationBadge population={server.population} />}
                 {isServerOpened(server.openingDate, nowMs) && <OpenedBadge />}
               </div>
 
@@ -564,6 +566,32 @@ export function ServerDetailClient({ slug }: { slug: string }) {
                 <strong className="font-mono">{server.designAssets.length} adet</strong>{' '}
                 tasarım dosyası yüklendi.
               </p>
+            </div>
+          )}
+
+          {streamers.filter((st) => st.serverSlug === server.slug).length > 0 && (
+            <div className="mt-5 rounded-xl border border-[#e5481d]/30 bg-[#e5481d]/[0.07] p-3.5 dark:border-[#ff6b2b]/35 dark:bg-[#e5481d]/10">
+              <div className="text-xs font-extrabold text-[#c23117] dark:text-[#ff8a5c]">
+                Bu Sunucuda Oynayan Yayıncılar
+              </div>
+              <div className="mt-2 space-y-2">
+                {streamers
+                  .filter((st) => st.serverSlug === server.slug)
+                  .map((st) => (
+                    <a
+                      key={st.id}
+                      href={st.channelUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#dfd9cc] bg-white px-2.5 py-2 text-xs font-bold text-[#16181d] hover:border-[#d4a13a] dark:border-[#2f323b] dark:bg-[#15161b] dark:text-white"
+                    >
+                      <span className="truncate">{st.name}</span>
+                      <span className="shrink-0 rounded bg-[#d4a13a]/15 px-1.5 py-0.5 text-[10px] uppercase text-[#9a6712] dark:text-[#f4c861]">
+                        {st.platform}
+                      </span>
+                    </a>
+                  ))}
+              </div>
             </div>
           )}
         </aside>

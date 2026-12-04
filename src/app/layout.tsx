@@ -4,6 +4,7 @@ import { JetBrains_Mono, Manrope, Quicksand } from 'next/font/google';
 import { AddGuildModal } from '@/components/AddGuildModal';
 import { AddServerModal } from '@/components/AddServerModal';
 import { AuthModal } from '@/components/AuthModal';
+import { EmailVerifyBanner } from '@/components/EmailVerifyBanner';
 import { Footer } from '@/components/Footer';
 import { GuildApplyModal } from '@/components/GuildApplyModal';
 import { Navbar } from '@/components/Navbar';
@@ -92,6 +93,9 @@ export default function RootLayout({
                   }
                 >
                   <Navbar />
+                </Suspense>
+                <Suspense fallback={null}>
+                  <EmailVerifyBanner />
                 </Suspense>
                 <main className="flex-1">{children}</main>
                 <Footer />

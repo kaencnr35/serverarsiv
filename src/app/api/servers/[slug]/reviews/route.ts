@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sanitizeText } from '@/lib/security';
+import { verifiedGate } from '@/server/apiHelpers';
 import { getAuthenticatedUser, getClientIp } from '@/server/auth';
 import { formatDateTrServer } from '@/server/crypto';
 import { mutateDb } from '@/server/db';
@@ -19,6 +20,9 @@ export async function POST(
         { status: 401 }
       );
     }
+
+    const gate = verifiedGate(authUser);
+    if (gate) return gate;
 
     const { slug } = await context.params;
     const body = (await request.json().catch(() => ({}))) as {

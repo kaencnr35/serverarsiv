@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { INITIAL_PUBLIC_GIVEAWAYS, INITIAL_STREAMERS } from '@/data/community';
 import { INITIAL_GUILDS } from '@/data/guilds';
 import { INITIAL_SERVERS } from '@/data/servers';
 import {
@@ -20,10 +21,14 @@ import {
 import { useIsHydrated } from '@/lib/useIsHydrated';
 import {
   AddServerInput,
+  GiveawayItem,
   GuildItem,
   ServerItem,
   ServerReview,
   SiteNotification,
+  StreamerItem,
+  StreamPlatform,
+  TeamPost,
   UserAccount,
 } from '@/types/server';
 
@@ -64,6 +69,9 @@ interface BootstrapState {
   settings: SiteSettings;
   memberCount: number;
   accounts: UserAccount[];
+  streamers: StreamerItem[];
+  giveaways: GiveawayItem[];
+  teamPosts: TeamPost[];
 }
 
 const DEFAULT_BOOTSTRAP: BootstrapState = {
@@ -77,12 +85,46 @@ const DEFAULT_BOOTSTRAP: BootstrapState = {
   settings: DEFAULT_SETTINGS,
   memberCount: 0,
   accounts: [],
+  streamers: INITIAL_STREAMERS,
+  giveaways: INITIAL_PUBLIC_GIVEAWAYS,
+  teamPosts: [],
 };
+
+export interface StreamerCreateInput {
+  name: string;
+  platform: StreamPlatform;
+  channelUrl: string;
+  videoUrl?: string;
+  videoTitle?: string;
+  serverSlug?: string;
+  startsAt?: string;
+  isLive?: boolean;
+}
+
+export interface GiveawayCreateInput {
+  title: string;
+  prize: string;
+  sponsor: string;
+  sponsorUrl?: string;
+  endsAt: string;
+}
+
+export interface TeamPostCreateInput {
+  kind: 'oyuncu' | 'ekip';
+  serverName: string;
+  characterClass: string;
+  activeHours: string;
+  discordTag: string;
+  note: string;
+}
 
 interface ServerContextValue {
   servers: ServerItem[];
   guilds: GuildItem[];
   accounts: UserAccount[];
+  streamers: StreamerItem[];
+  giveaways: GiveawayItem[];
+  teamPosts: TeamPost[];
   siteConfig: SiteConfigState;
   isAddModalOpen: boolean;
   toastMessage: string | null;
@@ -119,6 +161,18 @@ interface ServerContextValue {
     settings?: SiteSettings;
     notifications?: SiteNotification[];
   }) => Promise<boolean>;
+  joinGiveaway: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  createTeamPost: (input: TeamPostCreateInput) => Promise<{ ok: boolean; error?: string }>;
+  deleteTeamPost: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  adminAddStreamer: (input: StreamerCreateInput) => Promise<{ ok: boolean; error?: string }>;
+  adminUpdateStreamer: (
+    id: string,
+    patch: Partial<StreamerCreateInput>
+  ) => Promise<{ ok: boolean; error?: string }>;
+  adminDeleteStreamer: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  adminAddGiveaway: (input: GiveawayCreateInput) => Promise<{ ok: boolean; error?: string }>;
+  adminDrawGiveaway: (id: string) => Promise<{ ok: boolean; winnerName?: string; error?: string }>;
+  adminDeleteGiveaway: (id: string) => Promise<{ ok: boolean; error?: string }>;
   showToast: (message: string) => void;
   clearToast: () => void;
 }
@@ -154,6 +208,9 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         settings: data.settings ?? prev.settings,
         memberCount: typeof data.memberCount === 'number' ? data.memberCount : prev.memberCount,
         accounts: Array.isArray(data.accounts) ? data.accounts : prev.accounts,
+        streamers: Array.isArray(data.streamers) ? data.streamers : prev.streamers,
+        giveaways: Array.isArray(data.giveaways) ? data.giveaways : prev.giveaways,
+        teamPosts: Array.isArray(data.teamPosts) ? data.teamPosts : prev.teamPosts,
       }));
     } catch {
       // Ağ hatasında mevcut görünümü koru
@@ -478,12 +535,197 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  const joinGiveaway = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/giveaways/${encodeURIComponent(id)}/join`, {
+          method: 'POST',
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Çekilişe katılınamadı.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const createTeamPost = useCallback(
+    async (input: TeamPostCreateInput): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/team-posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'İlan kaydedilemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const deleteTeamPost = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/team-posts/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'İlan silinemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminAddStreamer = useCallback(
+    async (input: StreamerCreateInput): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/admin/streamers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Yayıncı eklenemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminUpdateStreamer = useCallback(
+    async (
+      id: string,
+      patch: Partial<StreamerCreateInput>
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/admin/streamers/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Yayıncı güncellenemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminDeleteStreamer = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/admin/streamers/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Yayıncı silinemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminAddGiveaway = useCallback(
+    async (input: GiveawayCreateInput): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/admin/giveaways', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Çekiliş oluşturulamadı.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminDrawGiveaway = useCallback(
+    async (id: string): Promise<{ ok: boolean; winnerName?: string; error?: string }> => {
+      try {
+        const res = await fetch(`/api/admin/giveaways/${encodeURIComponent(id)}`, {
+          method: 'POST',
+        });
+        const data = (await res.json()) as { ok?: boolean; winnerName?: string; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Kazanan seçilemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true, winnerName: data.winnerName };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
+  const adminDeleteGiveaway = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch(`/api/admin/giveaways/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error ?? 'Çekiliş silinemedi.' };
+        }
+        await refreshBootstrap();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Sunucu ile bağlantı kurulamadı.' };
+      }
+    },
+    [refreshBootstrap]
+  );
+
   return (
     <ServerContext.Provider
       value={{
         servers: bootstrap.servers,
         guilds: bootstrap.guilds,
         accounts: bootstrap.accounts,
+        streamers: bootstrap.streamers,
+        giveaways: bootstrap.giveaways,
+        teamPosts: bootstrap.teamPosts,
         siteConfig,
         isAddModalOpen,
         toastMessage,
@@ -510,6 +752,15 @@ export function ServerProvider({ children }: { children: React.ReactNode }) {
         updateServer,
         removeServer,
         saveAdminConfig,
+        joinGiveaway,
+        createTeamPost,
+        deleteTeamPost,
+        adminAddStreamer,
+        adminUpdateStreamer,
+        adminDeleteStreamer,
+        adminAddGiveaway,
+        adminDrawGiveaway,
+        adminDeleteGiveaway,
         showToast,
         clearToast,
       }}
@@ -556,6 +807,9 @@ export function useServers(): ServerContextValue {
             servers: INITIAL_SERVERS,
             guilds: INITIAL_GUILDS,
             accounts: [],
+            streamers: INITIAL_STREAMERS,
+            giveaways: INITIAL_PUBLIC_GIVEAWAYS,
+            teamPosts: [],
             siteConfig: BASE_SITE_CONFIG,
             totalLikesCount: 0,
             totalReviewsCount: 0,

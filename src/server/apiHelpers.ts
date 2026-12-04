@@ -1,5 +1,18 @@
+import { NextResponse } from 'next/server';
 import { sanitizeText } from '@/lib/security';
 import { DesignAssetMeta } from '@/types/server';
+
+export const VERIFY_REQUIRED_ERROR =
+  'Bu işlem için e-posta adresinizi onaylamanız gerekir. Gelen kutunuzdaki bağlantıya tıklayın.';
+
+/** E-postası onaylanmamış kullanıcıyı 403 ile durdurur; onaylıysa null döner. */
+export function verifiedGate(user: { emailVerified?: boolean }): NextResponse | null {
+  if (user.emailVerified !== false) return null;
+  return NextResponse.json(
+    { ok: false, error: VERIFY_REQUIRED_ERROR, code: 'EMAIL_NOT_VERIFIED' },
+    { status: 403 }
+  );
+}
 
 const TR_MAP: Record<string, string> = {
   ç: 'c',

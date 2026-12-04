@@ -7,7 +7,7 @@ import {
   sanitizeExternalUrl,
   sanitizeText,
 } from '@/lib/security';
-import { slugifyTr, sanitizeAssetsMeta } from '@/server/apiHelpers';
+import { slugifyTr, sanitizeAssetsMeta, verifiedGate } from '@/server/apiHelpers';
 import { getAuthenticatedUser, getClientIp } from '@/server/auth';
 import { mutateDb } from '@/server/db';
 import { verifyTurnstileToken } from '@/server/turnstile';
@@ -23,6 +23,9 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const gate = verifiedGate(authUser);
+    if (gate) return gate;
 
     const body = (await request.json().catch(() => ({}))) as Partial<AddServerInput> & {
       turnstileToken?: string;

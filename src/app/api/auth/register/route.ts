@@ -4,7 +4,9 @@ import { isValidEmail, sanitizeText } from '@/lib/security';
 import { createSessionForUser, getClientIp } from '@/server/auth';
 import { formatDateTrServer, hashPasswordServer } from '@/server/crypto';
 import { mutateDb, StoredServerUser, toPublicUser } from '@/server/db';
+import { getBaseUrl } from '@/server/mailer';
 import { verifyTurnstileToken } from '@/server/turnstile';
+import { isDisposableEmail, issueVerificationEmail } from '@/server/verification';
 import { CharacterClass, Kingdom, UserRole } from '@/types/server';
 
 const CLASSES: CharacterClass[] = ['Savaşçı', 'Ninja', 'Sura', 'Şaman', 'Lycan'];
@@ -39,6 +41,12 @@ export async function POST(request: Request) {
     if (!isValidEmail(email)) {
       return NextResponse.json(
         { ok: false, error: 'Geçerli bir e-posta adresi girin.' },
+        { status: 400 }
+      );
+    }
+    if (isDisposableEmail(email)) {
+      return NextResponse.json(
+        { ok: false, error: 'Geçici (tek kullanımlık) e-posta adresleriyle kayıt olunamaz.' },
         { status: 400 }
       );
     }
@@ -81,6 +89,7 @@ export async function POST(request: Request) {
         id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         username,
         email,
+        emailVerified: false,
         passwordSalt: salt,
         passwordHash: hash,
         kingdom,
@@ -106,7 +115,16 @@ export async function POST(request: Request) {
     }
 
     await createSessionForUser(created.user.id);
-    return NextResponse.json({ ok: true, user: toPublicUser(created.user) }, { status: 201 });
+    const mail = await issueVerificationEmail(created.user.id, getBaseUrl(request));
+    return NextResponse.json(
+      {
+        ok: true,
+        user: toPublicUser(created.user),
+        verificationMailSent: mail.ok,
+        verificationMailError: mail.ok ? undefined : mail.error,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('POST /api/auth/register failed:', err);
     return NextResponse.json({ ok: false, error: 'Kayıt tamamlanamadı.' }, { status: 500 });

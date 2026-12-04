@@ -242,6 +242,16 @@ export function sanitizeServerPatch(raw: unknown): Partial<ServerItem> {
     };
   }
   if (typeof raw.mobileSupport === 'boolean') out.mobileSupport = raw.mobileSupport;
+  if (raw.population === null || raw.population === '') {
+    out.population = undefined;
+  } else if (
+    raw.population === 'dolu' ||
+    raw.population === 'aktif' ||
+    raw.population === 'sakin' ||
+    raw.population === 'kapandi'
+  ) {
+    out.population = raw.population;
+  }
   const st = oneOf<ListingStatus>(raw.status, ['approved', 'pending', 'rejected']);
   if (st) out.status = st;
 

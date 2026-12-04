@@ -14,6 +14,56 @@ export type RecruitStatus = 'Alımlar Açık' | 'Seçkin Alım' | 'Alımlar Kapa
 
 export type ListingStatus = 'approved' | 'pending' | 'rejected';
 
+export type ServerPopulation = 'dolu' | 'aktif' | 'sakin' | 'kapandi';
+
+export type StreamPlatform = 'youtube' | 'kick' | 'twitch';
+
+export interface StreamerItem {
+  id: string;
+  name: string;
+  platform: StreamPlatform;
+  channelUrl: string;
+  /** YouTube video bağlantısı (varsa sitede oynatılır). */
+  videoUrl?: string;
+  videoTitle: string;
+  serverSlug?: string;
+  serverName?: string;
+  /** Yayının / serverda başlama zamanı (ISO). */
+  startsAt?: string;
+  isLive: boolean;
+  createdAt: string;
+}
+
+export interface GiveawayItem {
+  id: string;
+  title: string;
+  prize: string;
+  sponsor: string;
+  sponsorUrl?: string;
+  endsAt: string;
+  status: 'active' | 'ended';
+  entryCount: number;
+  /** Giriş yapmış kullanıcı katıldıysa true. */
+  joined?: boolean;
+  winnerName?: string;
+  createdAt: string;
+}
+
+export interface TeamPost {
+  id: string;
+  authorId: string;
+  authorName: string;
+  /** oyuncu: ekip/lonca arayan oyuncu, ekip: oyuncu arayan ekip. */
+  kind: 'oyuncu' | 'ekip';
+  serverName: string;
+  characterClass: string;
+  activeHours: string;
+  discordTag: string;
+  note: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface SiteNotification {
   id: string;
   title: string;
@@ -91,6 +141,8 @@ export interface ServerItem {
   views: number;
   ratingAvg: number;
   mobileSupport?: boolean;
+  /** Açıldıktan sonraki canlı doluluk durumu (yönetici belirler). */
+  population?: ServerPopulation;
   status?: ListingStatus;
   submittedBy?: string;
   initialReviews?: ServerReview[];
@@ -204,6 +256,8 @@ export interface UserAccount {
   id: string;
   username: string;
   email: string;
+  /** false ise e-posta onayı bekliyor; tanımsız (eski hesap) onaylı sayılır. */
+  emailVerified?: boolean;
   kingdom: Kingdom;
   favoriteClass: CharacterClass;
   role: UserRole;

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
+import { INITIAL_GIVEAWAYS, INITIAL_STREAMERS } from '@/data/community';
 import { INITIAL_GUILDS } from '@/data/guilds';
 import { INITIAL_SERVERS } from '@/data/servers';
 import {
@@ -12,10 +13,13 @@ import {
   SiteStat,
 } from '@/lib/siteContent';
 import {
+  GiveawayItem,
   GuildItem,
   ServerItem,
   ServerReview,
   SiteNotification,
+  StreamerItem,
+  TeamPost,
   UserAccount,
 } from '@/types/server';
 import { ADMIN_USER_ID, ADMIN_USERNAME, getAdminCredentialsSeed } from './crypto';
@@ -23,6 +27,20 @@ import { ADMIN_USER_ID, ADMIN_USERNAME, getAdminCredentialsSeed } from './crypto
 export interface StoredServerUser extends UserAccount {
   passwordSalt: string;
   passwordHash: string;
+  /** E-posta onay tokeni (yalnızca SHA-256 özeti saklanır). */
+  verifyTokenHash?: string;
+  verifyExpiresAt?: number;
+  /** Son 24 saatte gönderilen onay maili zamanları (hız sınırı için). */
+  verifySendLog?: number[];
+  resetTokenHash?: string;
+  resetExpiresAt?: number;
+  resetSendLog?: number[];
+}
+
+export interface StoredGiveaway
+  extends Omit<GiveawayItem, 'entryCount' | 'joined' | 'status'> {
+  entries: string[];
+  winnerId?: string;
 }
 
 export interface StoredSession {
@@ -42,6 +60,9 @@ export interface DatabaseState {
   statsTitle: string;
   stats: SiteStat[];
   settings: SiteSettings;
+  streamers: StreamerItem[];
+  giveaways: StoredGiveaway[];
+  teamPosts: TeamPost[];
 }
 
 function createInitialDb(): DatabaseState {
@@ -75,6 +96,9 @@ function createInitialDb(): DatabaseState {
     statsTitle: 'İstatistikler',
     stats: DEFAULT_STATS,
     settings: DEFAULT_SETTINGS,
+    streamers: INITIAL_STREAMERS.map((s) => ({ ...s })),
+    giveaways: INITIAL_GIVEAWAYS.map((g) => ({ ...g, entries: [...g.entries] })),
+    teamPosts: [],
   };
 }
 
@@ -112,10 +136,26 @@ function ensureAdminSeeded(state: DatabaseState): DatabaseState {
 }
 
 export function toPublicUser(user: StoredServerUser): UserAccount {
-  const { passwordSalt, passwordHash, ...rest } = user;
+  const {
+    passwordSalt,
+    passwordHash,
+    verifyTokenHash,
+    verifyExpiresAt,
+    verifySendLog,
+    resetTokenHash,
+    resetExpiresAt,
+    resetSendLog,
+    ...rest
+  } = user;
   void passwordSalt;
   void passwordHash;
-  return rest;
+  void verifyTokenHash;
+  void verifyExpiresAt;
+  void verifySendLog;
+  void resetTokenHash;
+  void resetExpiresAt;
+  void resetSendLog;
+  return { ...rest, emailVerified: rest.emailVerified !== false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -169,6 +209,9 @@ function hydrateDbState(parsed: Partial<DatabaseState>): DatabaseState {
     notifications: Array.isArray(parsed.notifications) ? parsed.notifications : seed.notifications,
     statsTitle: typeof parsed.statsTitle === 'string' ? parsed.statsTitle : seed.statsTitle,
     stats: Array.isArray(parsed.stats) ? parsed.stats : seed.stats,
+    streamers: Array.isArray(parsed.streamers) ? parsed.streamers : seed.streamers,
+    giveaways: Array.isArray(parsed.giveaways) ? parsed.giveaways : seed.giveaways,
+    teamPosts: Array.isArray(parsed.teamPosts) ? parsed.teamPosts : [],
     settings:
       parsed.settings && typeof parsed.settings === 'object'
         ? {
@@ -288,6 +331,26 @@ export interface BootstrapPayload {
   settings: SiteSettings;
   memberCount: number;
   accounts: UserAccount[];
+  streamers: StreamerItem[];
+  giveaways: GiveawayItem[];
+  teamPosts: TeamPost[];
+}
+
+export function toPublicGiveaway(g: StoredGiveaway, userId?: string | null): GiveawayItem {
+  const ended = Boolean(g.winnerName) || Date.parse(g.endsAt) <= Date.now();
+  return {
+    id: g.id,
+    title: g.title,
+    prize: g.prize,
+    sponsor: g.sponsor,
+    sponsorUrl: g.sponsorUrl,
+    endsAt: g.endsAt,
+    status: ended ? 'ended' : 'active',
+    entryCount: g.entries.length,
+    joined: userId ? g.entries.includes(userId) : false,
+    winnerName: g.winnerName,
+    createdAt: g.createdAt,
+  };
 }
 
 export async function buildBootstrapPayload(
@@ -323,6 +386,11 @@ export async function buildBootstrapPayload(
 
   const memberCount = Math.max(0, db.users.filter((u) => u.id !== ADMIN_USER_ID).length);
 
+  const now = Date.now();
+  const teamPosts = db.teamPosts
+    .filter((p) => Date.parse(p.expiresAt) > now)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
   return {
     servers: visibleServers,
     guilds: visibleGuilds,
@@ -334,5 +402,8 @@ export async function buildBootstrapPayload(
     settings: db.settings,
     memberCount,
     accounts: isAdmin ? db.users.map(toPublicUser) : [],
+    streamers: db.streamers,
+    giveaways: db.giveaways.map((g) => toPublicGiveaway(g, user?.id)),
+    teamPosts,
   };
 }

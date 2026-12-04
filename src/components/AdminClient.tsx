@@ -30,6 +30,7 @@ import {
   Swords,
   ThumbsUp,
   Trash2,
+  Tv,
   Users,
   X,
   XCircle,
@@ -62,11 +63,13 @@ import {
   ListingStatus,
   RecruitStatus,
   ServerItem,
+  ServerPopulation,
   ServerSystems,
   ServerType,
   SiteNotification,
   UserRole,
 } from '@/types/server';
+import { AdminCommunityTab } from './AdminCommunityTab';
 import { StatsWidget, useStatCounts } from './StatsWidget';
 
 async function uploadOptimizedBanner(
@@ -92,9 +95,17 @@ async function uploadOptimizedBanner(
   return uploadMediaFileToServer(targetFile);
 }
 
-type AdminTab = 'overview' | 'servers' | 'guilds' | 'stats' | 'ads' | 'community';
+type AdminTab = 'overview' | 'servers' | 'guilds' | 'engage' | 'stats' | 'ads' | 'community';
 
-const VALID_TABS: AdminTab[] = ['overview', 'servers', 'guilds', 'stats', 'ads', 'community'];
+const VALID_TABS: AdminTab[] = [
+  'overview',
+  'servers',
+  'guilds',
+  'engage',
+  'stats',
+  'ads',
+  'community',
+];
 
 const INPUT_CLS =
   'h-9 w-full rounded-xl border border-[#d8d1c2] bg-[#f6f4ef] px-3 text-xs text-[#16181d] placeholder:text-[#787a84] focus:border-[#d4a13a] focus:bg-white focus:outline-none dark:border-[#343742] dark:bg-[#15161b] dark:text-zinc-100 dark:placeholder:text-zinc-500';
@@ -288,6 +299,7 @@ function ServerEditorForm({
   const [isVip, setIsVip] = useState(server.isVip);
   const [vipTier, setVipTier] = useState<'ALTIN' | 'EFSANE'>(server.vipTier ?? 'ALTIN');
   const [mobileSupport, setMobileSupport] = useState(Boolean(server.mobileSupport));
+  const [population, setPopulation] = useState<ServerPopulation | ''>(server.population ?? '');
   const [listingStatus, setListingStatus] = useState<ListingStatus>(server.status ?? 'approved');
   const [prizePool, setPrizePool] = useState(server.prizePool ?? '');
   const [expectedOnline, setExpectedOnline] = useState(server.expectedOnline);
@@ -349,6 +361,7 @@ function ServerEditorForm({
       isVip,
       vipTier: isVip ? vipTier : undefined,
       mobileSupport,
+      population: population || undefined,
       status: listingStatus,
       prizePool,
       expectedOnline,
@@ -509,6 +522,18 @@ function ServerEditorForm({
               <Smartphone className="h-3.5 w-3.5" />
               <span>Mobil Uyumlu</span>
             </label>
+            <select
+              value={population}
+              onChange={(e) => setPopulation(e.target.value as ServerPopulation | '')}
+              aria-label="Aktif Doluluk Durumu"
+              className="h-8 rounded-lg border border-[#d8d1c2] bg-white px-2 text-xs font-bold dark:border-[#343742] dark:bg-[#15161b]"
+            >
+              <option value="">Doluluk: Belirtilmedi</option>
+              <option value="dolu">Aktif • Dolu</option>
+              <option value="aktif">Aktif Pazar</option>
+              <option value="sakin">Sakin</option>
+              <option value="kapandi">Kapandı</option>
+            </select>
             <select
               value={listingStatus}
               onChange={(e) => setListingStatus(e.target.value as ListingStatus)}
@@ -1334,7 +1359,8 @@ function AdsSettingsPanel({
 /* ------------------------------------------------------------------ */
 
 export function AdminClient() {
-  const { user, isAdmin, accounts, adminSetUserRole, adminDeleteUser, logout } = useAuth();
+  const { user, isAdmin, accounts, adminSetUserRole, adminVerifyUser, adminDeleteUser, logout } =
+    useAuth();
   const {
     servers,
     allReviews,
@@ -1467,6 +1493,7 @@ export function AdminClient() {
     { id: 'overview', label: 'Genel Bakış', Icon: LayoutDashboard },
     { id: 'servers', label: `Sunucular (${servers.length})`, Icon: Server },
     { id: 'guilds', label: `Loncalar (${guilds.length})`, Icon: Swords },
+    { id: 'engage', label: 'Yayıncı & Çekiliş', Icon: Tv },
     { id: 'stats', label: 'İstatistikler', Icon: BarChart3 },
     { id: 'ads', label: 'Reklam & Site', Icon: Megaphone },
     { id: 'community', label: `Yorum & Üyeler (${allReviews.length})`, Icon: Users },
@@ -2054,6 +2081,9 @@ export function AdminClient() {
         </div>
       )}
 
+      {/* TAB: YAYINCI, ÇEKİLİŞ & EKİP PANOSU */}
+      {activeTab === 'engage' && <AdminCommunityTab />}
+
       {/* TAB 4: İSTATİSTİKLER */}
       {activeTab === 'stats' && (
         <StatsEditorPanel
@@ -2138,11 +2168,19 @@ export function AdminClient() {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd9cc] bg-[#f7f4ed] p-3 dark:border-[#2f323b] dark:bg-[#15161b]"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-extrabold text-[#16181d] dark:text-white">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-[#16181d] dark:text-white">
                         <span>{acc.username}</span>
-                        {locked && (
+                        {locked ? (
                           <span className="rounded bg-[#e5481d]/15 px-1.5 py-0.5 text-[10px] text-[#c23117] dark:text-[#ff8a5c]">
                             Yönetici
+                          </span>
+                        ) : acc.emailVerified === false ? (
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-800 dark:text-amber-300">
+                            Mail Onaysız
+                          </span>
+                        ) : (
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+                            Mail Onaylı
                           </span>
                         )}
                       </div>
@@ -2152,7 +2190,23 @@ export function AdminClient() {
                     </div>
 
                     {!locked && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {acc.emailVerified === false && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await adminVerifyUser(acc.id);
+                              showToast(
+                                res.ok
+                                  ? `${acc.username} hesabı manuel onaylandı.`
+                                  : res.error ?? 'Onaylanamadı.'
+                              );
+                            }}
+                            className="cursor-pointer rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-extrabold text-white"
+                          >
+                            Mail Onayla
+                          </button>
+                        )}
                         <select
                           value={acc.role}
                           aria-label={`${acc.username} rolü`}

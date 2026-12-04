@@ -16,11 +16,14 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useServers } from '@/context/ServerContext';
 import { GUIDES_DATA, getGuideBySlug } from '@/data/guides';
+import { formatOpeningDateTr, isWithinNextSevenDays } from '@/data/servers';
+import { useNowMs } from '@/lib/useIsHydrated';
 
 export function GuideDetailClient({ slug }: { slug: string }) {
   const guide = getGuideBySlug(slug);
   const { user, toggleSaveGuide } = useAuth();
-  const { showToast } = useServers();
+  const { servers, showToast } = useServers();
+  const nowMs = useNowMs();
 
   if (!guide) {
     return (
@@ -46,6 +49,16 @@ export function GuideDetailClient({ slug }: { slug: string }) {
   }
 
   const isSaved = Boolean(user?.savedGuideSlugs.includes(guide.slug));
+  const upcomingMatchingServers = servers
+    .filter((s) => (s.status ?? 'approved') === 'approved')
+    .sort((a, b) => {
+      const aWeek = isWithinNextSevenDays(a.openingDate, nowMs) ? 0 : 1;
+      const bWeek = isWithinNextSevenDays(b.openingDate, nowMs) ? 0 : 1;
+      if (aWeek !== bWeek) return aWeek - bWeek;
+      if (a.isVip !== b.isVip) return a.isVip ? -1 : 1;
+      return Date.parse(a.openingDate) - Date.parse(b.openingDate);
+    })
+    .slice(0, 4);
   const relatedGuides = GUIDES_DATA.filter(
     (g) => g.slug !== guide.slug && g.category === guide.category
   ).slice(0, 3);
@@ -277,6 +290,44 @@ export function GuideDetailClient({ slug }: { slug: string }) {
                 ))}
               </div>
             </div>
+
+            {/* Upcoming Servers SEO Conversion Widget */}
+            {upcomingMatchingServers.length > 0 && (
+              <div className="rounded-2xl border border-[#dec996] bg-gradient-to-b from-[#fbf6ea] to-white p-5 shadow-[var(--shadow-card)] dark:border-[#d4a13a]/40 dark:from-[#d4a13a]/12 dark:to-[#1f2127]">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-[family-name:var(--font-display)] text-base font-extrabold text-[#16181d] dark:text-white">
+                    Bu Hafta Açılacak Sunucular
+                  </h3>
+                  <Link
+                    href="/?hafta=1"
+                    className="text-[11px] font-bold text-[#9a6712] hover:underline dark:text-[#f4c861]"
+                  >
+                    Tümü →
+                  </Link>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {upcomingMatchingServers.map((srv) => (
+                    <Link
+                      key={srv.id}
+                      href={`/sunucu/${srv.slug}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#dfd9cc] bg-white px-3 py-2.5 text-xs transition-colors hover:border-[#d4a13a] dark:border-[#2f323b] dark:bg-[#15161b] dark:hover:border-[#f4c861]/55"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-extrabold text-[#16181d] dark:text-white">
+                          {srv.name}
+                        </div>
+                        <div className="text-[10px] font-semibold text-[#5c5e68] dark:text-zinc-400">
+                          {formatOpeningDateTr(srv.openingDate)}
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-md bg-[#d4a13a]/15 px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#9a6712] dark:text-[#f4c861]">
+                        {srv.levelRange} {srv.type}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Related Guides */}
             <div className="rounded-2xl border border-[#dfd9cc] bg-white p-5 shadow-[var(--shadow-card)] dark:border-[#2f323b] dark:bg-[#1f2127]">

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sanitizeText } from '@/lib/security';
+import { verifiedGate } from '@/server/apiHelpers';
 import { getAuthenticatedUser } from '@/server/auth';
 import { formatDateTrServer } from '@/server/crypto';
 import { mutateDb, toPublicUser } from '@/server/db';
@@ -13,6 +14,9 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const gate = verifiedGate(authUser);
+    if (gate) return gate;
 
     const body = (await request.json().catch(() => ({}))) as {
       guildId?: string;

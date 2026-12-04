@@ -6,7 +6,7 @@ import {
   sanitizeExternalUrl,
   sanitizeText,
 } from '@/lib/security';
-import { sanitizeAssetsMeta, slugifyTr } from '@/server/apiHelpers';
+import { sanitizeAssetsMeta, slugifyTr, verifiedGate } from '@/server/apiHelpers';
 import { getAuthenticatedUser } from '@/server/auth';
 import { mutateDb } from '@/server/db';
 import { notifyDiscordWebhook } from '@/server/webhook';
@@ -21,6 +21,9 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const gate = verifiedGate(authUser);
+    if (gate) return gate;
 
     const body = (await request.json().catch(() => ({}))) as Partial<AddGuildInput>;
     const cleanName = sanitizeText(String(body.name ?? ''), 40);
