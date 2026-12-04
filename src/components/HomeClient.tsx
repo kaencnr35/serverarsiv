@@ -269,67 +269,56 @@ export function HomeClient() {
                 </div>
               ) : (
                 <div className="mt-5 space-y-6">
-                  {/* SPONSORLU / VIP SUNUCULAR */}
-                  <section
-                    aria-labelledby="vip-heading"
-                    className="relative overflow-hidden rounded-2xl border border-[#dec996] bg-gradient-to-b from-[#fbf6ea] via-[#f8f3e6] to-[#f4eee0] p-4 shadow-[0_12px_36px_rgba(180,123,22,0.09)] sm:p-5 dark:border-[#d4a13a]/40 dark:bg-gradient-to-b dark:from-[#d4a13a]/[0.11] dark:via-[#1c1e24] dark:to-[#17191e] dark:shadow-[0_16px_42px_rgba(0,0,0,0.48)]"
-                  >
-                    <div className="sa-forge-gradient pointer-events-none absolute inset-x-0 top-0 h-1 opacity-90" />
+                  {/* SPONSORLU / VIP SUNUCULAR (yalnızca VIP sunucu varsa gösterilir) */}
+                  {vipServers.length > 0 && (
+                    <>
+                      <section
+                        aria-labelledby="vip-heading"
+                        className="relative overflow-hidden rounded-2xl border border-[#dec996] bg-gradient-to-b from-[#fbf6ea] via-[#f8f3e6] to-[#f4eee0] p-4 shadow-[0_12px_36px_rgba(180,123,22,0.09)] sm:p-5 dark:border-[#d4a13a]/40 dark:bg-gradient-to-b dark:from-[#d4a13a]/[0.11] dark:via-[#1c1e24] dark:to-[#17191e] dark:shadow-[0_16px_42px_rgba(0,0,0,0.48)]"
+                      >
+                        <div className="sa-forge-gradient pointer-events-none absolute inset-x-0 top-0 h-1 opacity-90" />
 
-                    <div className="mb-4 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#f4c861] via-[#d4a13a] to-[#e5481d] text-[#141518] shadow-[0_4px_12px_rgba(212,161,58,0.3)]">
-                          <Crown className="h-4 w-4" />
+                        <div className="mb-4 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#f4c861] via-[#d4a13a] to-[#e5481d] text-[#141518] shadow-[0_4px_12px_rgba(212,161,58,0.3)]">
+                              <Crown className="h-4 w-4" />
+                            </div>
+                            <h2
+                              id="vip-heading"
+                              className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight text-[#16181d] sm:text-2xl dark:text-white"
+                            >
+                              {activeTab === 'bu-hafta' ? (
+                                <>
+                                  Bu Hafta Açılacak <span className="sa-heading-gradient">VIP Sunucular</span>
+                                </>
+                              ) : activeTab === 'aktif-dolu' ? (
+                                <>
+                                  Aktif Dolu <span className="sa-heading-gradient">VIP Sunucular</span>
+                                </>
+                              ) : (
+                                <>
+                                  Sponsorlu / <span className="sa-heading-gradient">VIP Sunucular</span>
+                                </>
+                              )}
+                            </h2>
+                          </div>
+
+                          <span className="rounded-lg border border-[#d4a13a]/40 bg-white/85 px-2.5 py-1 font-mono text-xs font-extrabold text-[#9a6712] dark:border-[#f4c861]/35 dark:bg-[#17191e] dark:text-[#f4c861]">
+                            {vipServers.length}
+                          </span>
                         </div>
-                        <h2
-                          id="vip-heading"
-                          className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight text-[#16181d] sm:text-2xl dark:text-white"
-                        >
-                          {activeTab === 'bu-hafta' ? (
-                            <>
-                              Bu Hafta Açılacak <span className="sa-heading-gradient">VIP Sunucular</span>
-                            </>
-                          ) : activeTab === 'aktif-dolu' ? (
-                            <>
-                              Aktif Dolu <span className="sa-heading-gradient">VIP Sunucular</span>
-                            </>
-                          ) : (
-                            <>
-                              Sponsorlu / <span className="sa-heading-gradient">VIP Sunucular</span>
-                            </>
-                          )}
-                        </h2>
-                      </div>
 
-                      <span className="rounded-lg border border-[#d4a13a]/40 bg-white/85 px-2.5 py-1 font-mono text-xs font-extrabold text-[#9a6712] dark:border-[#f4c861]/35 dark:bg-[#17191e] dark:text-[#f4c861]">
-                        {vipServers.length}
-                      </span>
-                    </div>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                          {vipServers.map((server) => (
+                            <VipServerCard key={server.id} server={server} />
+                          ))}
+                        </div>
+                      </section>
 
-                    {vipServers.length > 0 ? (
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                        {vipServers.map((server) => (
-                          <VipServerCard key={server.id} server={server} />
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-[#dfd9cc] bg-white px-5 py-5 text-center sm:flex-row sm:text-left dark:border-[#2f323b] dark:bg-[#1f2127]">
-                        <p className="text-xs font-medium text-[#5c5e68] dark:text-[#9c9ea8]">
-                          Bu filtrede <strong className="text-[#9a6712] dark:text-[#f4c861]">VIP Sunucu</strong> bulunamadı.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleReset}
-                          className="cursor-pointer rounded-lg border border-[#d4a13a]/40 bg-[#d4a13a]/12 px-3 py-1.5 text-xs font-bold text-[#9a6712] hover:bg-[#d4a13a]/20 dark:text-[#f4c861]"
-                        >
-                          Tümünü Göster
-                        </button>
-                      </div>
-                    )}
-                  </section>
-
-                  {/* KAYDIRMALI BANNER REKLAM ALANI (VIP Altı) */}
-                  <PromoBannerSlider />
+                      {/* KAYDIRMALI BANNER REKLAM ALANI (VIP Altı) */}
+                      <PromoBannerSlider />
+                    </>
+                  )}
 
                   {/* STANDART SUNUCULAR */}
                   <section
@@ -423,6 +412,8 @@ export function HomeClient() {
                       </div>
                     )}
                   </section>
+
+                  {vipServers.length === 0 && <PromoBannerSlider />}
                 </div>
               )}
             </>

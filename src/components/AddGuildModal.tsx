@@ -21,7 +21,7 @@ export function AddGuildModal() {
   const [name, setName] = useState('');
   const [kingdom, setKingdom] = useState<Kingdom>('Shinsoo');
   const [leader, setLeader] = useState('');
-  const [targetServer, setTargetServer] = useState('AresMT2');
+  const [targetServer, setTargetServer] = useState('');
   const [serverStyle, setServerStyle] = useState<LevelRange | "WS'lik">('1-99');
   const [recruitStatus, setRecruitStatus] = useState<RecruitStatus>('Alımlar Açık');
   const [description, setDescription] = useState('');
