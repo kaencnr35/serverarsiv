@@ -55,7 +55,7 @@ export function Navbar() {
       {/* Top 3px forged gold -> ember bar */}
       <div className="sa-forge-gradient h-[3px] w-full" />
 
-      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-5 lg:px-6">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-4 lg:px-5">
         {/* Logo */}
         <Link
           href="/"
@@ -84,14 +84,14 @@ export function Navbar() {
         </Link>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-1 xl:flex" aria-label="Ana menü">
+        <nav className="hidden items-center gap-1 xl:flex min-[1400px]:gap-1.5" aria-label="Ana menü">
           <Link
             href="/?hafta=1"
-            className="inline-flex items-center gap-1 rounded-xl border border-transparent px-2 py-1.5 text-xs font-bold whitespace-nowrap text-[#23252b] transition-colors hover:border-[#dfd9cc] hover:bg-[#f6f4ef] hover:text-[#b47b16] xl:gap-1.5 xl:px-2.5 xl:text-[13px] dark:text-zinc-200 dark:hover:border-[#2f323b] dark:hover:bg-[#1f2127] dark:hover:text-[#f4c861]"
+            className="inline-flex items-center gap-1 rounded-xl border border-transparent px-2 py-1.5 text-xs font-bold whitespace-nowrap text-[#23252b] transition-colors hover:border-[#dfd9cc] hover:bg-[#f6f4ef] hover:text-[#b47b16] min-[1400px]:gap-1.5 min-[1400px]:px-2.5 min-[1400px]:text-[13px] dark:text-zinc-200 dark:hover:border-[#2f323b] dark:hover:bg-[#1f2127] dark:hover:text-[#f4c861]"
           >
             <CalendarClock className="h-4 w-4 text-[#e5481d] dark:text-[#ff6b2b]" />
-            <span className="xl:hidden">Bu Hafta</span>
-            <span className="hidden xl:inline">Bu Hafta Açılacaklar</span>
+            <span className="min-[1400px]:hidden">Bu Hafta</span>
+            <span className="hidden min-[1400px]:inline">Bu Hafta Açılacaklar</span>
             <span className="rounded-full bg-[#d4a13a]/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#9a6712] dark:bg-[#d4a13a]/20 dark:text-[#f4c861]">
               {thisWeekCount}
             </span>
@@ -99,7 +99,7 @@ export function Navbar() {
 
           <Link
             href="/loncalar"
-            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold whitespace-nowrap transition-colors xl:gap-1.5 xl:px-2.5 xl:text-[13px] ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold whitespace-nowrap transition-colors min-[1400px]:gap-1.5 min-[1400px]:px-2.5 min-[1400px]:text-[13px] ${
               pathname === '/loncalar'
                 ? 'border-[#d4a13a]/45 bg-[#d4a13a]/12 text-[#9a6712] dark:border-[#f4c861]/40 dark:bg-[#d4a13a]/15 dark:text-[#f4c861]'
                 : 'border-transparent text-[#23252b] hover:border-[#dfd9cc] hover:bg-[#f6f4ef] hover:text-[#b47b16] dark:text-zinc-200 dark:hover:border-[#2f323b] dark:hover:bg-[#1f2127] dark:hover:text-[#f4c861]'
@@ -114,7 +114,7 @@ export function Navbar() {
 
           <Link
             href="/rehberler"
-            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold whitespace-nowrap transition-colors xl:gap-1.5 xl:px-2.5 xl:text-[13px] ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold whitespace-nowrap transition-colors min-[1400px]:gap-1.5 min-[1400px]:px-2.5 min-[1400px]:text-[13px] ${
               pathname.startsWith('/rehberler')
                 ? 'border-[#d4a13a]/45 bg-[#d4a13a]/12 text-[#9a6712] dark:border-[#f4c861]/40 dark:bg-[#d4a13a]/15 dark:text-[#f4c861]'
                 : 'border-transparent text-[#23252b] hover:border-[#dfd9cc] hover:bg-[#f6f4ef] hover:text-[#b47b16] dark:text-zinc-200 dark:hover:border-[#2f323b] dark:hover:bg-[#1f2127] dark:hover:text-[#f4c861]'
@@ -129,15 +129,15 @@ export function Navbar() {
 
           <Link
             href="/lonca-logo"
-            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold whitespace-nowrap transition-colors xl:gap-1.5 xl:px-2.5 xl:text-[13px] ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold whitespace-nowrap transition-colors min-[1400px]:gap-1.5 min-[1400px]:px-2.5 min-[1400px]:text-[13px] ${
               pathname === '/lonca-logo'
                 ? 'border-[#d4a13a]/45 bg-[#d4a13a]/12 text-[#9a6712] dark:border-[#f4c861]/40 dark:bg-[#d4a13a]/15 dark:text-[#f4c861]'
                 : 'border-transparent text-[#23252b] hover:border-[#dfd9cc] hover:bg-[#f6f4ef] hover:text-[#b47b16] dark:text-zinc-200 dark:hover:border-[#2f323b] dark:hover:bg-[#1f2127] dark:hover:text-[#f4c861]'
             }`}
           >
             <Palette className="h-4 w-4 text-[#e5481d] dark:text-[#ff6b2b]" />
-            <span className="xl:hidden">Logo Aracı</span>
-            <span className="hidden xl:inline">Lonca Logosu</span>
+            <span className="min-[1400px]:hidden">Logo</span>
+            <span className="hidden min-[1400px]:inline">Lonca Logosu</span>
           </Link>
 
           <div className="mx-0.5 h-6 w-px bg-[#dfd9cc] dark:bg-[#2f323b]" aria-hidden="true" />
@@ -161,7 +161,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={openAddModal}
-            className="ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-3 py-2 text-xs font-extrabold whitespace-nowrap text-[#141518] shadow-[0_4px_14px_rgba(212,161,58,0.32)] transition-all hover:brightness-105 active:scale-[0.98] xl:text-[13px]"
+            className="ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-gradient-to-r from-[#f4c861] via-[#d4a13a] to-[#c4871e] px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap text-[#141518] shadow-[0_4px_14px_rgba(212,161,58,0.32)] transition-all hover:brightness-105 active:scale-[0.98] min-[1400px]:px-3 min-[1400px]:py-2 min-[1400px]:text-[13px]"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             <span>Sunucu Ekle</span>
@@ -234,7 +234,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={openLoginModal}
-              className="ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#d8d1c2] bg-[#ece8df] px-3 py-2 text-xs font-bold whitespace-nowrap text-[#16181d] transition-colors hover:border-[#d4a13a] hover:text-[#9a6712] xl:text-[13px] dark:border-[#2f323b] dark:bg-[#1f2127] dark:text-zinc-200 dark:hover:text-[#f4c861]"
+              className="ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#d8d1c2] bg-[#ece8df] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#16181d] transition-colors hover:border-[#d4a13a] hover:text-[#9a6712] min-[1400px]:px-3 min-[1400px]:py-2 min-[1400px]:text-[13px] dark:border-[#2f323b] dark:bg-[#1f2127] dark:text-zinc-200 dark:hover:text-[#f4c861]"
             >
               <LogIn className="h-4 w-4 text-[#c88a1e] dark:text-[#f4c861]" />
               <span>Giriş Yap</span>
