@@ -174,11 +174,6 @@ export function Footer() {
                   Telif (DMCA) &amp; İletişim
                 </Link>
               </li>
-              <li>
-                <a href="/.well-known/security.txt" className="text-zinc-400 transition-colors hover:text-[#f4c861]">
-                  security.txt
-                </a>
-              </li>
             </ul>
           </div>
         </div>

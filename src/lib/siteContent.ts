@@ -56,6 +56,13 @@ export const DEFAULT_STATS: SiteStat[] = [
 /* Site & Reklam Alanı Ayarları                                        */
 /* ------------------------------------------------------------------ */
 
+export interface AdBannerItem {
+  id: string;
+  imageUrl: string;
+  targetUrl: string;
+  title: string;
+}
+
 export interface AdSlotOverride {
   enabled: boolean;
   title: string;
@@ -64,6 +71,7 @@ export interface AdSlotOverride {
   targetUrl: string;
   availability: 'available' | 'booked';
   priceNote: string;
+  banners: AdBannerItem[];
 }
 
 export interface SiteSettings {
@@ -86,6 +94,7 @@ export const EMPTY_AD_SLOT: AdSlotOverride = {
   targetUrl: '',
   availability: 'available',
   priceNote: '',
+  banners: [],
 };
 
 export const DEFAULT_NOTIFICATIONS: SiteNotification[] = [
@@ -114,10 +123,10 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   announcementEnabled: false,
   announcementText: '',
   ads: {
-    heroTop: { ...EMPTY_AD_SLOT },
-    leftTower: { ...EMPTY_AD_SLOT },
-    rightTower: { ...EMPTY_AD_SLOT },
-    midBanner: { ...EMPTY_AD_SLOT },
+    heroTop: { ...EMPTY_AD_SLOT, banners: [] },
+    leftTower: { ...EMPTY_AD_SLOT, banners: [] },
+    rightTower: { ...EMPTY_AD_SLOT, banners: [] },
+    midBanner: { ...EMPTY_AD_SLOT, banners: [] },
   },
 };
 
@@ -441,18 +450,89 @@ function normalizeStringList(raw: unknown): string[] {
     .filter(Boolean);
 }
 
+function sanitizeBannerTargetUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed.slice(0, 160);
+  }
+  return sanitizeExternalUrl(trimmed, '');
+}
+
+export function isVideoMediaUrl(url: string): boolean {
+  return /\.(?:mp4|webm)(?:\?.*)?$/i.test(url.trim());
+}
+
+export function newAdBannerId(): string {
+  return `banner-${Date.now().toString(36)}-${Math.floor(Math.random() * 10000)}`;
+}
+
+/**
+ * Bir reklam alanındaki aktif banner listesini döndürür.
+ * Eski tek-görsel (`imageUrl`) kayıtlarını geriye dönük uyumlu biçimde destekler.
+ */
+export function getEffectiveSlotBanners(slot: AdSlotOverride): AdBannerItem[] {
+  const fromList = Array.isArray(slot.banners)
+    ? slot.banners.filter((b) => Boolean(b && typeof b.imageUrl === 'string' && b.imageUrl.trim()))
+    : [];
+  if (fromList.length > 0) return fromList;
+  const legacyImg = typeof slot.imageUrl === 'string' ? slot.imageUrl.trim() : '';
+  if (legacyImg) {
+    return [
+      {
+        id: 'legacy-primary',
+        imageUrl: legacyImg,
+        targetUrl: typeof slot.targetUrl === 'string' ? slot.targetUrl.trim() : '',
+        title: typeof slot.title === 'string' ? slot.title.trim() : '',
+      },
+    ];
+  }
+  return [];
+}
+
 function sanitizeAdSlot(raw: unknown): AdSlotOverride {
-  if (!isRecord(raw)) return { ...EMPTY_AD_SLOT };
+  if (!isRecord(raw)) return { ...EMPTY_AD_SLOT, banners: [] };
+  const title = str(raw.title, 80) ?? '';
+  const subtitle = str(raw.subtitle, 220) ?? '';
+  const targetUrl = sanitizeBannerTargetUrl(raw.targetUrl);
   const rawImg = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim() : '';
-  const imageUrl = rawImg && (isSafeBannerUrl(rawImg) || isSafeLogoUrl(rawImg)) ? rawImg : '';
+  const legacyImageUrl =
+    rawImg && (isSafeBannerUrl(rawImg) || isSafeLogoUrl(rawImg)) ? rawImg : '';
+
+  let banners: AdBannerItem[] = [];
+  if (Array.isArray(raw.banners)) {
+    for (const item of raw.banners.slice(0, 15)) {
+      if (!isRecord(item)) continue;
+      const itemImg = typeof item.imageUrl === 'string' ? item.imageUrl.trim() : '';
+      if (!itemImg || (!isSafeBannerUrl(itemImg) && !isSafeLogoUrl(itemImg))) continue;
+      banners.push({
+        id: str(item.id, 48) || `banner-${banners.length}`,
+        imageUrl: itemImg,
+        targetUrl: sanitizeBannerTargetUrl(item.targetUrl),
+        title: str(item.title, 80) ?? '',
+      });
+    }
+  } else if (legacyImageUrl) {
+    banners = [
+      {
+        id: 'legacy-primary',
+        imageUrl: legacyImageUrl,
+        targetUrl,
+        title,
+      },
+    ];
+  }
+
   return {
     enabled: raw.enabled !== false,
-    title: str(raw.title, 80) ?? '',
-    subtitle: str(raw.subtitle, 220) ?? '',
-    imageUrl,
-    targetUrl: typeof raw.targetUrl === 'string' ? sanitizeExternalUrl(raw.targetUrl, '') : '',
+    title,
+    subtitle,
+    imageUrl: banners[0]?.imageUrl ?? '',
+    targetUrl,
     availability: raw.availability === 'booked' ? 'booked' : 'available',
     priceNote: str(raw.priceNote, 80) ?? '',
+    banners,
   };
 }
 

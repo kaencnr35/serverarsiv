@@ -3,10 +3,70 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Crown, ExternalLink, Megaphone, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Crown, Megaphone, Sparkles } from 'lucide-react';
 import { COMMUNITY_LINKS } from '@/config/community';
 import { useSiteConfig } from '@/context/ServerContext';
+import { AdBannerItem, getEffectiveSlotBanners, isVideoMediaUrl } from '@/lib/siteContent';
 import { DiscordIcon } from './SocialIcons';
+
+function UploadedBannerSlide({
+  banner,
+  fallbackHref,
+  fallbackAlt,
+  sizes,
+}: {
+  banner: AdBannerItem;
+  fallbackHref: string;
+  fallbackAlt: string;
+  sizes: string;
+}) {
+  const href = banner.targetUrl || fallbackHref;
+  const alt = banner.title || fallbackAlt;
+  const isInternal = href.startsWith('/') && !href.startsWith('//');
+  const isVideo = isVideoMediaUrl(banner.imageUrl);
+
+  const media = isVideo ? (
+    <video
+      key={banner.imageUrl}
+      src={banner.imageUrl}
+      autoPlay
+      loop
+      muted
+      playsInline
+      aria-label={alt}
+      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]"
+    />
+  ) : (
+    <Image
+      key={banner.imageUrl}
+      src={banner.imageUrl}
+      alt={alt}
+      fill
+      unoptimized
+      sizes={sizes}
+      className="object-cover transition-transform duration-300 group-hover:scale-[1.01]"
+    />
+  );
+
+  if (isInternal) {
+    return (
+      <Link href={href} className="relative block h-full w-full">
+        {media}
+      </Link>
+    );
+  }
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="relative block h-full w-full"
+    >
+      {media}
+    </a>
+  );
+}
 
 interface HeroSlide {
   id: string;
@@ -83,54 +143,93 @@ export function HeroAdSlider() {
   const content = useSiteConfig();
   const slot = content.settings.ads.heroTop;
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
+  const uploadedBanners = getEffectiveSlotBanners(slot);
+  const hasUploaded = uploadedBanners.length > 0;
+  const slideCount = hasUploaded ? uploadedBanners.length : HERO_AD_SLIDES.length;
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
-    if (isPaused || !slot.enabled || slot.imageUrl) return;
+    if (isPaused || !slot.enabled || slideCount <= 1) return;
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % HERO_AD_SLIDES.length);
+      setActiveIndex((prev) => prev + 1);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isPaused, slot.enabled, slot.imageUrl]);
+  }, [isPaused, slot.enabled, slideCount]);
 
   if (!slot.enabled) return null;
 
-  if (slot.imageUrl) {
-    const href = slot.targetUrl || discordHref;
-    const title = slot.title || 'Sponsorlu Üst Manşet Reklamı';
+  if (hasUploaded) {
+    const safeIndex = activeIndex % uploadedBanners.length;
+    const currentBanner = uploadedBanners[safeIndex];
+    const goPrevBanner = () =>
+      setActiveIndex(
+        (prev) => (prev % uploadedBanners.length - 1 + uploadedBanners.length) % uploadedBanners.length
+      );
+    const goNextBanner = () =>
+      setActiveIndex((prev) => (prev % uploadedBanners.length + 1) % uploadedBanners.length);
+
     return (
       <section
         aria-label="Üst Manşet Reklam Alanı"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocus={() => setIsPaused(true)}
+        onBlur={() => setIsPaused(false)}
         className="group relative mb-6 w-full overflow-hidden rounded-2xl border border-[#d4a13a]/60 bg-[#121318] shadow-[0_14px_38px_rgba(0,0,0,0.28)] aspect-[1280/420]"
       >
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="relative block h-full w-full"
-        >
-          <Image
-            src={slot.imageUrl}
-            alt={title}
-            fill
-            unoptimized
-            sizes="(max-width: 1280px) 100vw, 1280px"
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.01]"
-          />
-          <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-md border border-[#f4c861]/40 bg-black/70 px-2.5 py-1 font-mono text-[10px] font-extrabold tracking-wider text-[#f4c861] uppercase backdrop-blur-sm">
-            <span>REKLAM • 1280×420</span>
-            <ExternalLink className="h-3 w-3" />
-          </span>
-        </a>
+        <UploadedBannerSlide
+          banner={currentBanner}
+          fallbackHref={slot.targetUrl || discordHref}
+          fallbackAlt={slot.title || 'Üst Manşet Banner'}
+          sizes="(max-width: 1280px) 100vw, 1280px"
+        />
+
+        {uploadedBanners.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={goPrevBanner}
+              aria-label="Önceki üst manşet bannerı"
+              className="absolute top-1/2 left-3 z-10 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition-all hover:border-[#f4c861] hover:bg-black/80 hover:text-[#f4c861]"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={goNextBanner}
+              aria-label="Sonraki üst manşet bannerı"
+              className="absolute top-1/2 right-3 z-10 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition-all hover:border-[#f4c861] hover:bg-black/80 hover:text-[#f4c861]"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+
+            <div className="absolute inset-x-0 bottom-3 z-10 flex items-center justify-center gap-1.5">
+              {uploadedBanners.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  aria-label={`Üst manşet banner ${idx + 1}`}
+                  className={`h-2 cursor-pointer rounded-full shadow-sm transition-all ${
+                    idx === safeIndex
+                      ? 'w-7 bg-[#f4c861]'
+                      : 'w-2 bg-white/55 hover:bg-white/90'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </section>
     );
   }
 
-  const baseSlide = HERO_AD_SLIDES[activeIndex];
+  const safePlaceholderIndex = activeIndex % HERO_AD_SLIDES.length;
+  const baseSlide = HERO_AD_SLIDES[safePlaceholderIndex];
   const currentSlide =
-    activeIndex === 0 && (slot.title || slot.subtitle)
+    safePlaceholderIndex === 0 && (slot.title || slot.subtitle)
       ? {
           ...baseSlide,
           title: slot.title || baseSlide.title,
@@ -138,9 +237,11 @@ export function HeroAdSlider() {
         }
       : baseSlide;
   const goPrev = () =>
-    setActiveIndex((prev) => (prev - 1 + HERO_AD_SLIDES.length) % HERO_AD_SLIDES.length);
+    setActiveIndex(
+      (prev) => (prev % HERO_AD_SLIDES.length - 1 + HERO_AD_SLIDES.length) % HERO_AD_SLIDES.length
+    );
   const goNext = () =>
-    setActiveIndex((prev) => (prev + 1) % HERO_AD_SLIDES.length);
+    setActiveIndex((prev) => (prev % HERO_AD_SLIDES.length + 1) % HERO_AD_SLIDES.length);
 
   return (
     <section
@@ -172,7 +273,7 @@ export function HeroAdSlider() {
 
         <div className="flex items-center gap-1.5">
           <span className="mr-1 rounded-md border border-[#dfd9cc] bg-white/90 px-2.5 py-1 font-mono text-[11px] font-bold text-[#5c5e68] dark:border-[#2f323b] dark:bg-[#121318] dark:text-zinc-300">
-            {activeIndex + 1} / {HERO_AD_SLIDES.length}
+            {safePlaceholderIndex + 1} / {HERO_AD_SLIDES.length}
           </span>
           <button
             type="button"
@@ -236,7 +337,7 @@ export function HeroAdSlider() {
               onClick={() => setActiveIndex(idx)}
               aria-label={`Manşet slayt ${idx + 1}: ${slide.badge}`}
               className={`h-2 cursor-pointer rounded-full transition-all ${
-                idx === activeIndex
+                idx === safePlaceholderIndex
                   ? 'w-8 bg-[#d4a13a] dark:bg-[#f4c861]'
                   : 'w-2 bg-[#d8d1c2] hover:bg-[#b8ad96] dark:bg-[#343742] dark:hover:bg-zinc-500'
               }`}
@@ -261,35 +362,83 @@ export function SideAdBanner({ side }: SideAdBannerProps) {
   const content = useSiteConfig();
   const slot = isLeft ? content.settings.ads.leftTower : content.settings.ads.rightTower;
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
+  const uploadedBanners = getEffectiveSlotBanners(slot);
+  const hasUploaded = uploadedBanners.length > 0;
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    if (isPaused || !slot.enabled || uploadedBanners.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => prev + 1);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [isPaused, slot.enabled, uploadedBanners.length]);
 
   if (!slot.enabled) return null;
 
-  if (slot.imageUrl) {
-    const href = slot.targetUrl || discordHref;
-    const alt = slot.title || (isLeft ? 'Sol sabit kule reklamı' : 'Sağ sabit kule reklamı');
+  if (hasUploaded) {
+    const safeIndex = activeIndex % uploadedBanners.length;
+    const currentBanner = uploadedBanners[safeIndex];
+    const goPrevBanner = () =>
+      setActiveIndex(
+        (prev) => (prev % uploadedBanners.length - 1 + uploadedBanners.length) % uploadedBanners.length
+      );
+    const goNextBanner = () =>
+      setActiveIndex((prev) => (prev % uploadedBanners.length + 1) % uploadedBanners.length);
+
     return (
       <aside
         aria-label={isLeft ? 'Sol sabit reklam alanı' : 'Sağ sabit reklam alanı'}
-        className="hidden aspect-[230/950] w-[148px] shrink-0 overflow-hidden rounded-2xl border border-[#d4a13a]/55 bg-[#121318] shadow-[0_10px_28px_rgba(20,18,14,0.14)] xl:sticky xl:top-20 xl:block 2xl:w-[190px] min-[1840px]:w-[230px] dark:border-[#f4c861]/45 dark:shadow-[0_14px_34px_rgba(0,0,0,0.48)]"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocus={() => setIsPaused(true)}
+        onBlur={() => setIsPaused(false)}
+        className="group relative hidden aspect-[230/950] w-[148px] shrink-0 overflow-hidden rounded-2xl border border-[#d4a13a]/55 bg-[#121318] shadow-[0_10px_28px_rgba(20,18,14,0.14)] xl:sticky xl:top-20 xl:block 2xl:w-[190px] min-[1840px]:w-[230px] dark:border-[#f4c861]/45 dark:shadow-[0_14px_34px_rgba(0,0,0,0.48)]"
       >
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="group relative block h-full w-full"
-        >
-          <Image
-            src={slot.imageUrl}
-            alt={alt}
-            fill
-            unoptimized
-            sizes="230px"
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.01]"
-          />
-          <span className="absolute top-2 left-2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-[#f4c861] uppercase">
-            REKLAM
-          </span>
-        </a>
+        <UploadedBannerSlide
+          banner={currentBanner}
+          fallbackHref={slot.targetUrl || discordHref}
+          fallbackAlt={slot.title || (isLeft ? 'Sol sabit kule banner' : 'Sağ sabit kule banner')}
+          sizes="230px"
+        />
+
+        {uploadedBanners.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={goPrevBanner}
+              aria-label={isLeft ? 'Önceki sol kule bannerı' : 'Önceki sağ kule bannerı'}
+              className="absolute top-1/2 left-1.5 z-10 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white opacity-0 backdrop-blur-sm transition-all group-hover:opacity-100 hover:border-[#f4c861] hover:bg-black/80 hover:text-[#f4c861] focus:opacity-100"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={goNextBanner}
+              aria-label={isLeft ? 'Sonraki sol kule bannerı' : 'Sonraki sağ kule bannerı'}
+              className="absolute top-1/2 right-1.5 z-10 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white opacity-0 backdrop-blur-sm transition-all group-hover:opacity-100 hover:border-[#f4c861] hover:bg-black/80 hover:text-[#f4c861] focus:opacity-100"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <div className="absolute inset-x-0 bottom-2.5 z-10 flex items-center justify-center gap-1">
+              {uploadedBanners.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  aria-label={`${isLeft ? 'Sol' : 'Sağ'} kule banner ${idx + 1}`}
+                  className={`h-1.5 cursor-pointer rounded-full shadow-sm transition-all ${
+                    idx === safeIndex
+                      ? 'w-5 bg-[#f4c861]'
+                      : 'w-1.5 bg-white/55 hover:bg-white/90'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </aside>
     );
   }
@@ -416,54 +565,93 @@ export function PromoBannerSlider() {
   const content = useSiteConfig();
   const slot = content.settings.ads.midBanner;
   const discordHref = content.settings.discordUrl || COMMUNITY_LINKS.discord;
+  const uploadedBanners = getEffectiveSlotBanners(slot);
+  const hasUploaded = uploadedBanners.length > 0;
+  const slideCount = hasUploaded ? uploadedBanners.length : BANNER_SLIDES.length;
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
-    if (isPaused || !slot.enabled || slot.imageUrl) return;
+    if (isPaused || !slot.enabled || slideCount <= 1) return;
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
+      setActiveIndex((prev) => prev + 1);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isPaused, slot.enabled, slot.imageUrl]);
+  }, [isPaused, slot.enabled, slideCount]);
 
   if (!slot.enabled) return null;
 
-  if (slot.imageUrl) {
-    const href = slot.targetUrl || discordHref;
-    const title = slot.title || 'Sponsorlu 1400×200 Banner Reklamı';
+  if (hasUploaded) {
+    const safeIndex = activeIndex % uploadedBanners.length;
+    const currentBanner = uploadedBanners[safeIndex];
+    const goPrevBanner = () =>
+      setActiveIndex(
+        (prev) => (prev % uploadedBanners.length - 1 + uploadedBanners.length) % uploadedBanners.length
+      );
+    const goNextBanner = () =>
+      setActiveIndex((prev) => (prev % uploadedBanners.length + 1) % uploadedBanners.length);
+
     return (
       <section
         aria-label="VIP Altı Reklam Banner Alanı"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocus={() => setIsPaused(true)}
+        onBlur={() => setIsPaused(false)}
         className="group relative w-full overflow-hidden rounded-2xl border border-[#d4a13a]/60 bg-[#121318] shadow-[0_10px_28px_rgba(0,0,0,0.28)] aspect-[1400/200]"
       >
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="relative block h-full w-full"
-        >
-          <Image
-            src={slot.imageUrl}
-            alt={title}
-            fill
-            unoptimized
-            sizes="(max-width: 1280px) 100vw, 1280px"
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.01]"
-          />
-          <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-md border border-[#f4c861]/40 bg-black/70 px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-wider text-[#f4c861] uppercase backdrop-blur-sm">
-            <span>REKLAM • 1400×200</span>
-            <ExternalLink className="h-3 w-3" />
-          </span>
-        </a>
+        <UploadedBannerSlide
+          banner={currentBanner}
+          fallbackHref={slot.targetUrl || discordHref}
+          fallbackAlt={slot.title || 'VIP Altı Banner'}
+          sizes="(max-width: 1280px) 100vw, 1280px"
+        />
+
+        {uploadedBanners.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={goPrevBanner}
+              aria-label="Önceki orta banner"
+              className="absolute top-1/2 left-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition-all hover:border-[#f4c861] hover:bg-black/80 hover:text-[#f4c861]"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={goNextBanner}
+              aria-label="Sonraki orta banner"
+              className="absolute top-1/2 right-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition-all hover:border-[#f4c861] hover:bg-black/80 hover:text-[#f4c861]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+
+            <div className="absolute inset-x-0 bottom-2 z-10 flex items-center justify-center gap-1.5">
+              {uploadedBanners.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  aria-label={`Orta banner ${idx + 1}`}
+                  className={`h-1.5 cursor-pointer rounded-full shadow-sm transition-all ${
+                    idx === safeIndex
+                      ? 'w-6 bg-[#f4c861]'
+                      : 'w-1.5 bg-white/55 hover:bg-white/90'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </section>
     );
   }
 
-  const baseSlide = BANNER_SLIDES[activeIndex];
+  const safePlaceholderIndex = activeIndex % BANNER_SLIDES.length;
+  const baseSlide = BANNER_SLIDES[safePlaceholderIndex];
   const currentSlide =
-    activeIndex === 0 && (slot.title || slot.subtitle)
+    safePlaceholderIndex === 0 && (slot.title || slot.subtitle)
       ? {
           ...baseSlide,
           title: slot.title || baseSlide.title,
@@ -471,9 +659,11 @@ export function PromoBannerSlider() {
         }
       : baseSlide;
   const goPrev = () =>
-    setActiveIndex((prev) => (prev - 1 + BANNER_SLIDES.length) % BANNER_SLIDES.length);
+    setActiveIndex(
+      (prev) => (prev % BANNER_SLIDES.length - 1 + BANNER_SLIDES.length) % BANNER_SLIDES.length
+    );
   const goNext = () =>
-    setActiveIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
+    setActiveIndex((prev) => (prev % BANNER_SLIDES.length + 1) % BANNER_SLIDES.length);
 
   return (
     <section
@@ -502,7 +692,7 @@ export function PromoBannerSlider() {
 
         <div className="flex items-center gap-1.5">
           <span className="mr-1 rounded-md border border-[#dfd9cc] bg-[#f6f4ef] px-2 py-0.5 font-mono text-[11px] font-bold text-[#5c5e68] dark:border-[#2f323b] dark:bg-[#121318] dark:text-zinc-300">
-            {activeIndex + 1} / {BANNER_SLIDES.length}
+            {safePlaceholderIndex + 1} / {BANNER_SLIDES.length}
           </span>
           <button
             type="button"
@@ -560,7 +750,7 @@ export function PromoBannerSlider() {
               onClick={() => setActiveIndex(idx)}
               aria-label={`Slayt ${idx + 1}: ${slide.badge}`}
               className={`h-2 cursor-pointer rounded-full transition-all ${
-                idx === activeIndex
+                idx === safePlaceholderIndex
                   ? 'w-7 bg-[#d4a13a] dark:bg-[#f4c861]'
                   : 'w-2 bg-[#d8d1c2] hover:bg-[#b8ad96] dark:bg-[#343742] dark:hover:bg-zinc-500'
               }`}

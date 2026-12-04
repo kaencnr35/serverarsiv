@@ -50,12 +50,6 @@ export default function CopyrightContactPage() {
             <DiscordIcon className="h-4 w-4" />
             <span>Discord Destek &amp; Reklam İletişim</span>
           </a>
-          <a
-            href="/.well-known/security.txt"
-            className="rounded-xl border border-[#d8d1c2] bg-white px-4 py-2.5 text-xs font-bold text-[#23252b] hover:border-[#d4a13a] dark:border-[#343742] dark:bg-[#1f2127] dark:text-zinc-200"
-          >
-            security.txt
-          </a>
         </div>
       </article>
     </div>

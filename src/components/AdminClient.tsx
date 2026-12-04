@@ -42,14 +42,18 @@ import { GUIDES_DATA } from '@/data/guides';
 import { GUILD_STYLES, KINGDOMS, RECRUIT_STATUSES } from '@/data/guilds';
 import { formatOpeningDateTr, LEVEL_RANGES, SERVER_TYPES } from '@/data/servers';
 import { optimizeBannerMediaFile } from '@/lib/mediaOptimizer';
-import { validateLogoImageFile } from '@/lib/security';
+import { isSafeBannerUrl, isSafeLogoUrl, validateLogoImageFile } from '@/lib/security';
 import {
+  AdBannerItem,
   AdSlotOverride,
   AUTO_STAT_OPTIONS,
   AutoStatKey,
   DEFAULT_NOTIFICATIONS,
   DEFAULT_SETTINGS,
   DEFAULT_STATS,
+  getEffectiveSlotBanners,
+  isVideoMediaUrl,
+  newAdBannerId,
   newNotificationId,
   newStatId,
   SiteSettings,
@@ -1006,6 +1010,26 @@ function StatsEditorPanel({
   );
 }
 
+function normalizeSettingsForDraft(settings: SiteSettings): SiteSettings {
+  const hydrateSlot = (slot: AdSlotOverride): AdSlotOverride => {
+    const banners = getEffectiveSlotBanners(slot);
+    return {
+      ...slot,
+      banners,
+      imageUrl: banners[0]?.imageUrl ?? '',
+    };
+  };
+  return {
+    ...settings,
+    ads: {
+      heroTop: hydrateSlot(settings.ads.heroTop),
+      leftTower: hydrateSlot(settings.ads.leftTower),
+      rightTower: hydrateSlot(settings.ads.rightTower),
+      midBanner: hydrateSlot(settings.ads.midBanner),
+    },
+  };
+}
+
 function AdsSettingsPanel({
   initialSettings,
   initialNotifications,
@@ -1019,8 +1043,17 @@ function AdsSettingsPanel({
   onReset: () => Promise<void> | void;
   showToast: (msg: string) => void;
 }) {
-  const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(initialSettings);
+  const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(() =>
+    normalizeSettingsForDraft(initialSettings)
+  );
   const [notifDraft, setNotifDraft] = useState<SiteNotification[]>(initialNotifications);
+  const [newBannerUrls, setNewBannerUrls] = useState<Record<keyof SiteSettings['ads'], string>>({
+    heroTop: '',
+    leftTower: '',
+    rightTower: '',
+    midBanner: '',
+  });
+  const [uploadingSlot, setUploadingSlot] = useState<keyof SiteSettings['ads'] | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newMessage, setNewMessage] = useState('');
   const [newBadge, setNewBadge] = useState('Duyuru');
@@ -1036,20 +1069,116 @@ function AdsSettingsPanel({
     }));
   };
 
-  const handleAdImageUpload = async (
+  const updateSlotBanners = (
+    key: keyof SiteSettings['ads'],
+    updater: (current: AdBannerItem[]) => AdBannerItem[]
+  ) => {
+    setSettingsDraft((prev) => {
+      const slot = prev.ads[key];
+      const nextBanners = updater(slot.banners).slice(0, 15);
+      return {
+        ...prev,
+        ads: {
+          ...prev.ads,
+          [key]: {
+            ...slot,
+            banners: nextBanners,
+            imageUrl: nextBanners[0]?.imageUrl ?? '',
+          },
+        },
+      };
+    });
+  };
+
+  const handleAdImagesUpload = async (
     key: keyof SiteSettings['ads'],
     e: ChangeEvent<HTMLInputElement>
   ) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (!file) return;
-    const uploaded = await uploadOptimizedBanner(file);
-    if (!uploaded.ok) {
-      showToast(uploaded.error);
+    if (files.length === 0) return;
+
+    const existingCount = settingsDraft.ads[key].banners.length;
+    const remaining = Math.max(0, 15 - existingCount);
+    if (remaining === 0) {
+      showToast('Bu reklam alanına en fazla 15 banner ekleyebilirsiniz.');
       return;
     }
-    updateAdSlot(key, { imageUrl: uploaded.url });
-    showToast('Reklam görseli sunucuya yüklendi.');
+
+    setUploadingSlot(key);
+    const added: AdBannerItem[] = [];
+    try {
+      for (const file of files.slice(0, remaining)) {
+        const uploaded = await uploadOptimizedBanner(file);
+        if (!uploaded.ok) {
+          showToast(uploaded.error);
+          continue;
+        }
+        added.push({
+          id: newAdBannerId(),
+          imageUrl: uploaded.url,
+          targetUrl: '',
+          title: '',
+        });
+      }
+      if (added.length > 0) {
+        updateSlotBanners(key, (curr) => [...curr, ...added]);
+        showToast(
+          added.length === 1
+            ? 'Banner yüklendi. Yayınlamak için "Ayarları Kaydet" butonuna tıklayın.'
+            : `${added.length} banner yüklendi. Yayınlamak için "Ayarları Kaydet" butonuna tıklayın.`
+        );
+      }
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
+  const handleAddBannerByUrl = (key: keyof SiteSettings['ads']) => {
+    const raw = (newBannerUrls[key] ?? '').trim();
+    if (!raw || (!isSafeBannerUrl(raw) && !isSafeLogoUrl(raw))) {
+      showToast('Geçerli bir görsel/video URL girin (https://..., /uploads/... veya /banners/...).');
+      return;
+    }
+    if (settingsDraft.ads[key].banners.length >= 15) {
+      showToast('Bu reklam alanına en fazla 15 banner ekleyebilirsiniz.');
+      return;
+    }
+    updateSlotBanners(key, (curr) => [
+      ...curr,
+      {
+        id: newAdBannerId(),
+        imageUrl: raw,
+        targetUrl: '',
+        title: '',
+      },
+    ]);
+    setNewBannerUrls((prev) => ({ ...prev, [key]: '' }));
+    showToast('Banner listeye eklendi. Yayınlamak için "Ayarları Kaydet" butonuna tıklayın.');
+  };
+
+  const moveSlotBanner = (key: keyof SiteSettings['ads'], index: number, dir: -1 | 1) => {
+    updateSlotBanners(key, (curr) => {
+      const target = index + dir;
+      if (target < 0 || target >= curr.length) return curr;
+      const copy = [...curr];
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
+    });
+  };
+
+  const patchSlotBanner = (
+    key: keyof SiteSettings['ads'],
+    bannerId: string,
+    patch: Partial<AdBannerItem>
+  ) => {
+    updateSlotBanners(key, (curr) =>
+      curr.map((b) => (b.id === bannerId ? { ...b, ...patch } : b))
+    );
+  };
+
+  const removeSlotBanner = (key: keyof SiteSettings['ads'], bannerId: string) => {
+    updateSlotBanners(key, (curr) => curr.filter((b) => b.id !== bannerId));
   };
 
   const addNotificationItem = () => {
@@ -1151,96 +1280,242 @@ function AdsSettingsPanel({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {AD_SLOT_META.map(({ key, title, spec }) => {
           const slot = settingsDraft.ads[key];
+          const banners = slot.banners;
+          const isTower = key === 'leftTower' || key === 'rightTower';
+          const isUploading = uploadingSlot === key;
           return (
             <div
               key={key}
-              className="space-y-3 rounded-xl border border-[#dfd9cc] bg-[#f7f4ed] p-4 dark:border-[#2f323b] dark:bg-[#15161b]"
+              className="flex flex-col justify-between space-y-3 rounded-xl border border-[#dfd9cc] bg-[#f7f4ed] p-4 dark:border-[#2f323b] dark:bg-[#15161b]"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-sm font-extrabold text-[#16181d] dark:text-white">
-                    {title}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-extrabold text-[#16181d] dark:text-white">
+                        {title}
+                      </span>
+                      <span className="rounded-md border border-[#d4a13a]/40 bg-[#d4a13a]/15 px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#9a6712] dark:text-[#f4c861]">
+                        {banners.length} Banner
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] font-bold text-[#9a6712] dark:text-[#f4c861]">
+                      Ölçü: {spec}
+                    </div>
                   </div>
-                  <div className="font-mono text-[11px] font-bold text-[#9a6712] dark:text-[#f4c861]">
-                    Ölçü: {spec}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d8d1c2] bg-white px-2.5 py-1 text-xs font-bold dark:border-[#343742] dark:bg-[#1f2127]">
+                    <input
+                      type="checkbox"
+                      checked={slot.enabled}
+                      onChange={(e) => updateAdSlot(key, { enabled: e.target.checked })}
+                      className="accent-[#d4a13a]"
+                    />
+                    <span>Görünür</span>
+                  </label>
+                </div>
+
+                {/* Çoklu Banner Listesi */}
+                <div className="space-y-2 rounded-xl border border-[#e3ddd1] bg-white/80 p-3 dark:border-[#2b2e37] dark:bg-[#1b1d24]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold tracking-wide text-[#23252b] uppercase dark:text-zinc-200">
+                      Yüklü Bannerlar ({banners.length}/15)
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#f4c861] to-[#d4a13a] px-2.5 py-1 text-[11px] font-extrabold text-[#141518] transition-all hover:brightness-105">
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      <span>{isUploading ? 'Yükleniyor...' : 'Banner Yükle (Çoklu)'}</span>
+                      <input
+                        type="file"
+                        multiple
+                        disabled={isUploading}
+                        accept="image/*,video/mp4,video/webm"
+                        onChange={(e) => handleAdImagesUpload(key, e)}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  {banners.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-[#d8d1c2] px-3 py-2.5 text-[11px] text-[#5c5e68] dark:border-[#343742] dark:text-zinc-400">
+                      Henüz banner eklenmedi (varsayılan reklam davet alanı görünür). Birden fazla banner eklerseniz otomatik kaydırmalı olarak döner.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {banners.map((banner, idx) => (
+                        <div
+                          key={banner.id}
+                          className="flex flex-col gap-2 rounded-xl border border-[#dfd9cc] bg-[#f8f6f0] p-2.5 dark:border-[#2f323b] dark:bg-[#14151a]"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div
+                              className={`relative shrink-0 overflow-hidden rounded-lg border border-[#d8d1c2] bg-[#121318] dark:border-[#343742] ${
+                                isTower ? 'h-16 w-10' : 'h-12 w-24'
+                              }`}
+                            >
+                              {isVideoMediaUrl(banner.imageUrl) ? (
+                                <video
+                                  src={banner.imageUrl}
+                                  muted
+                                  loop
+                                  playsInline
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={banner.imageUrl}
+                                  alt={banner.title || `${title} banner ${idx + 1}`}
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="font-mono text-[10px] font-extrabold text-[#9a6712] dark:text-[#f4c861]">
+                                  Banner #{idx + 1}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => moveSlotBanner(key, idx, -1)}
+                                    disabled={idx === 0}
+                                    aria-label={`Banner ${idx + 1} yukarı taşı`}
+                                    className="cursor-pointer rounded-md border border-[#d8d1c2] bg-white p-1 text-[#23252b] disabled:opacity-35 dark:border-[#343742] dark:bg-[#1f2127] dark:text-zinc-200"
+                                  >
+                                    <ArrowUp className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => moveSlotBanner(key, idx, 1)}
+                                    disabled={idx === banners.length - 1}
+                                    aria-label={`Banner ${idx + 1} aşağı taşı`}
+                                    className="cursor-pointer rounded-md border border-[#d8d1c2] bg-white p-1 text-[#23252b] disabled:opacity-35 dark:border-[#343742] dark:bg-[#1f2127] dark:text-zinc-200"
+                                  >
+                                    <ArrowDown className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeSlotBanner(key, banner.id)}
+                                    aria-label={`Banner ${idx + 1} sil`}
+                                    className="cursor-pointer rounded-md border border-rose-500/35 bg-rose-500/10 p-1 text-rose-600 dark:text-rose-300"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <input
+                                type="text"
+                                maxLength={180}
+                                value={banner.targetUrl}
+                                onChange={(e) =>
+                                  patchSlotBanner(key, banner.id, { targetUrl: e.target.value })
+                                }
+                                placeholder="Tıklama linki (https://... veya /sunucu/...)"
+                                className={INPUT_CLS}
+                              />
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={banner.title}
+                                onChange={(e) =>
+                                  patchSlotBanner(key, banner.id, { title: e.target.value })
+                                }
+                                placeholder="Açıklama / Alt metin (opsiyonel)"
+                                className={INPUT_CLS}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* URL ile Yeni Banner Ekle */}
+                  <div className="flex gap-1.5 pt-1">
+                    <input
+                      type="text"
+                      value={newBannerUrls[key] ?? ''}
+                      onChange={(e) =>
+                        setNewBannerUrls((prev) => ({ ...prev, [key]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddBannerByUrl(key);
+                        }
+                      }}
+                      placeholder="Görsel/Video URL ile yeni banner ekle..."
+                      className={INPUT_CLS}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddBannerByUrl(key)}
+                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#d4a13a]/50 bg-white px-3 text-xs font-extrabold text-[#9a6712] hover:bg-[#d4a13a]/10 dark:border-[#343742] dark:bg-[#1f2127] dark:text-[#f4c861]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Ekle</span>
+                    </button>
                   </div>
                 </div>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d8d1c2] bg-white px-2.5 py-1 text-xs font-bold dark:border-[#343742] dark:bg-[#1f2127]">
-                  <input
-                    type="checkbox"
-                    checked={slot.enabled}
-                    onChange={(e) => updateAdSlot(key, { enabled: e.target.checked })}
-                    className="accent-[#d4a13a]"
-                  />
-                  <span>Görünür</span>
-                </label>
-              </div>
 
-              <input
-                type="text"
-                maxLength={80}
-                value={slot.title}
-                onChange={(e) => updateAdSlot(key, { title: e.target.value })}
-                placeholder="Özel başlık (boşsa varsayılan vitrin)"
-                className={INPUT_CLS}
-              />
-              <input
-                type="text"
-                maxLength={220}
-                value={slot.subtitle}
-                onChange={(e) => updateAdSlot(key, { subtitle: e.target.value })}
-                placeholder="Özel alt açıklama (opsiyonel)"
-                className={INPUT_CLS}
-              />
-              <input
-                type="text"
-                maxLength={180}
-                value={slot.targetUrl}
-                onChange={(e) => updateAdSlot(key, { targetUrl: e.target.value })}
-                placeholder="Tıklama hedef linki (boşsa Discord)"
-                className={INPUT_CLS}
-              />
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <select
-                  value={slot.availability ?? 'available'}
-                  onChange={(e) =>
-                    updateAdSlot(key, {
-                      availability: e.target.value === 'booked' ? 'booked' : 'available',
-                    })
-                  }
-                  aria-label={`${title} müsaitlik durumu`}
-                  className={INPUT_CLS}
-                >
-                  <option value="available">Durum: Müsait (/reklam)</option>
-                  <option value="booked">Durum: Dolu (/reklam)</option>
-                </select>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={slot.priceNote ?? ''}
-                  onChange={(e) => updateAdSlot(key, { priceNote: e.target.value })}
-                  placeholder="Ücret / rezervasyon notu (Discord)"
-                  className={INPUT_CLS}
-                />
-              </div>
-
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  value={slot.imageUrl}
-                  onChange={(e) => updateAdSlot(key, { imageUrl: e.target.value })}
-                  placeholder="Görsel URL veya yükleyin (JPG/PNG/GIF/WEBP)"
-                  className={INPUT_CLS}
-                />
-                <label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#d4a13a]/50 bg-white px-2.5 text-xs font-bold text-[#9a6712] dark:border-[#343742] dark:bg-[#1f2127] dark:text-[#f4c861]">
-                  <ImagePlus className="h-3.5 w-3.5" />
+                {/* /reklam Müsaitlik & Fiyat Notu */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <select
+                    value={slot.availability ?? 'available'}
+                    onChange={(e) =>
+                      updateAdSlot(key, {
+                        availability: e.target.value === 'booked' ? 'booked' : 'available',
+                      })
+                    }
+                    aria-label={`${title} müsaitlik durumu`}
+                    className={INPUT_CLS}
+                  >
+                    <option value="available">Durum: Müsait (/reklam)</option>
+                    <option value="booked">Durum: Dolu (/reklam)</option>
+                  </select>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleAdImageUpload(key, e)}
-                    className="sr-only"
+                    type="text"
+                    maxLength={80}
+                    value={slot.priceNote ?? ''}
+                    onChange={(e) => updateAdSlot(key, { priceNote: e.target.value })}
+                    placeholder="Ücret / rezervasyon notu (Discord)"
+                    className={INPUT_CLS}
                   />
-                </label>
+                </div>
+
+                {/* Boş Alan / Varsayılan Metin Ayarları */}
+                <details className="rounded-xl border border-[#e3ddd1] bg-white/60 px-3 py-2 dark:border-[#2b2e37] dark:bg-[#1b1d24]/60">
+                  <summary className="cursor-pointer text-[11px] font-bold text-[#5c5e68] select-none dark:text-zinc-300">
+                    Boş Alan Varsayılan Başlık &amp; Link Ayarları (Opsiyonel)
+                  </summary>
+                  <div className="mt-2.5 space-y-2">
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={slot.title}
+                      onChange={(e) => updateAdSlot(key, { title: e.target.value })}
+                      placeholder="Özel başlık (boşsa varsayılan vitrin)"
+                      className={INPUT_CLS}
+                    />
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={slot.subtitle}
+                      onChange={(e) => updateAdSlot(key, { subtitle: e.target.value })}
+                      placeholder="Özel alt açıklama (opsiyonel)"
+                      className={INPUT_CLS}
+                    />
+                    <input
+                      type="text"
+                      maxLength={180}
+                      value={slot.targetUrl}
+                      onChange={(e) => updateAdSlot(key, { targetUrl: e.target.value })}
+                      placeholder="Varsayılan tıklama linki (boşsa Discord)"
+                      className={INPUT_CLS}
+                    />
+                  </div>
+                </details>
               </div>
             </div>
           );
